@@ -1,0 +1,12 @@
+.gradle/
+build/
+run/
+out/
+libs/
+refs/
+*.log
+*.iml
+.idea/
+.kotlin/
+
+.buildtmp/

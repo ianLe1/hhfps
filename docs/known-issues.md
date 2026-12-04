@@ -1,0 +1,105 @@
+# 已知问题：构建环境的网络阻断（2026-12-04）
+
+## 现象（已解决，保留记录）
+
+> ✅ **2026-12-04 晚：本机网络恢复，`./gradlew build` 已 BUILD SUCCESSFUL；以下为当时记录。**
+> 期间还修复了 `HhppsAttributes` 的 Kotlin 重载歧义（`DeferredRegister.register` 的
+> Supplier/Function 双 SAM，改为显式 `Supplier { ... }`）。
+> 另：`runServer` 首次需要下载约 3791 个资产文件（慢），`./gradlew downloadAssets` 可预取。
+
+`./gradlew build` 在 `:createMinecraftArtifacts` 阶段失败：
+
+```
+Could not GET 'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.268/neoforge-21.1.268.pom'
+  > Connect timed out / Connection reset
+```
+
+在该机器的直连网络下（无代理），`maven.neoforged.net`（CDN77）的 TLS 握手会被间歇性重置：
+实测 `wget` 1/10、JVM HTTPS 5/10、普通 TCP 连接正常——属于链路/方污染级问题，不是工程错误。
+
+## 影响
+
+- P0 骨架**无法在本机完成编译验证**（`:createMinecraftArtifacts` 需要从 neoforged maven 拉取 userdev 制品）。
+- `~/.gradle/caches/modules-2` 中没有 `net.neoforged:neoforge:21.1.x`，无法用离线方式顶替。
+- 已写入的 `RankMath` / `MatchRules` / `MapPriorityResolver` 三个纯逻辑类同样待验证（铁律：不通过网络也能等）。
+
+## 恢复方案（任选其一）
+
+### 方案 1：开代理重跑（推荐）
+
+恢复可用的代理/VPN 后：
+
+```bash
+cd /home/lee/项目/hhpps
+# 让 Gradle 走系统代理（把端口换成你的 Clash/其他 mixed 端口，Clash Verge 默认 7897）
+cat >> gradle.properties <<'EOF'
+systemProp.http.proxyHost=127.0.0.1
+systemProp.http.proxyPort=7897
+systemProp.https.proxyHost=127.0.0.1
+systemProp.https.proxyPort=7897
+EOF
+./gradlew build
+```
+
+成功后把这几行删掉（或换成 `--offline` 构建时保留缓存即可）。
+
+### 方案 2：离线依赖包
+
+在任意一台能联网的机器上执行同一工程的 `./gradlew build`，把 `~/.gradle/caches/modules-2` 与
+`~/.gradle/caches/neoformruntime` 打包拷到本机同一路径，然后 `./gradlew build --offline`。
+
+### 方案 3：自动重试循环（成功率低，不推荐）
+
+网络偶发可用时，可用 `tools/retry-build.sh`（若已存在）循环重试；本例 15 次全部失败，不作为主路径。
+
+## 建议的验证命令
+
+```bash
+cd /home/lee/项目/hhpps
+./gradlew --console=plain build
+# 期望输出 BUILD SUCCESSFUL，产物 build/libs/hhpps-0.1.0.jar
+./gradlew runServer   # 期望日志出现 "HHPPs core bootstrapping" 与 "HHPPs ready"
+```
+
+## 遗留影响
+
+- `docs/roadmap.md` 的 P1 起工作不阻塞（可以继续写代码/设计），但**每次阶段性提交前必须跑一次 build**。
+- CI（P6）需要一台能访问 neoforged maven 的 runner；国内建议 runner 走代理。
+
+## 更新（2026-12-04 22:47）：采用 :core 拆分后，逻辑层已可离线验证
+
+为绕开 blocked 的 NeoForge 依赖下载，工程已拆成两个模块：
+
+- `:core` — 纯 Kotlin 玩法数学（无 Minecraft 导入）：RankMath / GunCodec / MatchRules /
+  MapPriorityResolver / RespawnScorer / RayMath。**可离线构建与测试**：
+  ```bash
+  ./gradlew :core:test    # 26/26 通过（已在本机验证）
+  ```
+- `:mod`（根工程）— NeoForge 模组本体。依赖 `:core`（jar 内合并类）。**仍受 neoforged maven 阻断**。
+
+另外 `core/build.gradle.kts` 已优先使用阿里云 Maven 镜像（https://maven.aliyun.com/repository/central），
+国内网络下 Central 依赖下载已恢复可用；仅 neoforged userdev 制品仍卡住。
+
+### 恢复 mod 构建的条件（只需其一）
+
+1. 任何能访问 `maven.neoforged.net` 的代理/VPN（开好后在 gradle.properties 配 `systemProp.https.proxyHost/Port`）；
+2. 或从能联网的机器拷贝 `~/.gradle/caches/modules-2` 与 `~/.gradle/caches/neoformruntime` 后 `--offline` 构建；
+3. 或把 `net.neoforged:neoforge:21.1.268` 及其 POM 手工放入本地 Maven 仓库并临时替换仓库地址。
+
+P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`（当前仅 `:core` 可验证）。
+
+## 最终状态（2026-12-05 00:15）：P0 全部验证通过 ✅
+
+- `./gradlew build` → **BUILD SUCCESSFUL**，产出 `build/libs/hhpps-0.1.0.jar`（含 :core 类）。
+- `./gradlew :core:test` → **26/26 通过**。
+- `./gradlew runServer`（dev）→ 服务器正常启动：
+  - `HHPPs Core 0.1.0 (hhpps)` 与 `Kotlin For Forge 5.13.0` 加载成功；
+  - 自定义日志 `HHPPs core bootstrapping (Kotlin runtime via kotlinforforge)`（@Mod 构造器执行）；
+  - `Done (10.409s)!` + `HHPPs ready: server starting`（ServerStartingEvent 生效）。
+
+### 开发环境备忘
+
+- dev 运行需要 `kotlinforforge-5.13.0-all.jar` 在 `run/mods/`；已加入 Gradle 任务
+  `syncDevMods`（自动把 `libs/*.jar` 复制到 `run/mods/`，`runServer/runClient` 会先执行）。
+- 资产首次下载慢：`./gradlew downloadAssets`（或先用 `tools/prefetch-assets.py` 走 BMCLAPI 预取）。
+- 国内网络：`:core` 与根工程 Central 依赖已配置阿里云镜像；`maven.neoforged.net` 需要网络可达。

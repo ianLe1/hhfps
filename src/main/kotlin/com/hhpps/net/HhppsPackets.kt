@@ -1,0 +1,76 @@
+package com.hhpps.net
+
+import com.hhpps.HhppsConstants
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent
+import net.neoforged.neoforge.network.handling.IPayloadHandler
+import org.slf4j.LoggerFactory
+
+/**
+ * Network channel bootstrap for HHPPs.
+ *
+ * Protocol conventions (documented in docs/schemas.md):
+ *  - channel version string is bumped whenever payload shapes change; clients with a
+ *    mismatched channel version are refused at join time.
+ *  - S2C payloads are "state snapshots" or "event pings"; C2S payloads are intents that the
+ *    server always validates (never trust the client).
+ */
+object HhppsPackets {
+    private val LOGGER = LoggerFactory.getLogger("hhpps/net")
+    const val CHANNEL_VERSION: String = "1"
+
+    fun register(event: RegisterPayloadHandlersEvent) {
+        val registrar = event.registrar(CHANNEL_VERSION)
+
+        registrar.playToClient(
+            MatchStatePayload.TYPE,
+            MatchStatePayload.STREAM_CODEC,
+            object : IPayloadHandler<MatchStatePayload> {
+                override fun handle(payload: MatchStatePayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    // P0 stub: client-side match HUD state will be applied in P1.
+                    LOGGER.debug("received match state: {}", payload.state)
+                }
+            },
+        )
+
+        registrar.playToServer(
+            QueueJoinPayload.TYPE,
+            QueueJoinPayload.STREAM_CODEC,
+            object : IPayloadHandler<QueueJoinPayload> {
+                override fun handle(payload: QueueJoinPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    // P0 stub: the matchmaking service (P1) will consume this intent.
+                    LOGGER.debug("queue join request, preferred map={}", payload.preferredMap)
+                }
+            },
+        )
+    }
+
+    /** S2C: coarse match lifecycle state broadcast (P1 expands this into a full snapshot). */
+    class MatchStatePayload(val state: Int) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<MatchStatePayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<MatchStatePayload> =
+                CustomPacketPayload.Type(HhppsConstants.id("match_state"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, MatchStatePayload> =
+                StreamCodec.composite(ByteBufCodecs.VAR_INT, MatchStatePayload::state, ::MatchStatePayload)
+        }
+    }
+
+    /** C2S: player asks to enter the matchmaking queue for a preferred map. */
+    class QueueJoinPayload(val preferredMap: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<QueueJoinPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<QueueJoinPayload> =
+                CustomPacketPayload.Type(HhppsConstants.id("queue_join"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, QueueJoinPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, QueueJoinPayload::preferredMap, ::QueueJoinPayload)
+        }
+    }
+}

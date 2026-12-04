@@ -1,0 +1,68 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All Rights Reserved"
+issueTrackerURL = "https://example.invalid/hhpps/issues"
+
+[[mods]]
+modId = "hhpps"
+version = "${version}"
+displayName = "HHPPs Core"
+authors = "HHPPs Team"
+description = '''
+A Call-of-Duty-like FPS core gameplay mod for Minecraft 1.21.1 (NeoForge).
+Written in Kotlin. Integrates ParCool, TaCZ, Xaero's Minimap/World Map and Plasmo Voice.
+'''
+
+[[mixins]]
+config = "hhpps.mixins.json"
+
+[[dependencies.hhpps]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.hhpps]]
+modId = "kotlinforforge"
+type = "required"
+versionRange = "[5.10.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+# Game-content integrations. Kept "optional" while the corresponding module is still being
+# implemented; each is flipped to "required" in its delivery phase (see docs/roadmap.md).
+[[dependencies.hhpps]]
+modId = "tacz"
+type = "optional"
+versionRange = "[1.21.1-1.2.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hhpps]]
+modId = "parcool"
+type = "optional"
+versionRange = "[4.0.0,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hhpps]]
+modId = "xaerominimap"
+type = "optional"
+versionRange = "[25.0.0,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.hhpps]]
+modId = "xaeroworldmap"
+type = "optional"
+versionRange = "[25.0.0,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.hhpps]]
+modId = "plasmovoice"
+type = "optional"
+versionRange = "[2.1.0,)"
+ordering = "AFTER"
+side = "BOTH"

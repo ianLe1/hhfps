@@ -1,0 +1,87 @@
+# HHPPs 实施路线图（v0.1）
+
+> 原则：**每个阶段产出可运行、可验收的增量**；跨模块依赖先进接口后实现。每阶段结束做"验收清单"再进下一阶段。
+
+## P0 工程骨架（进行中）
+
+交付：
+- Gradle Kotlin DSL 工程：`settings.gradle.kts` / `build.gradle.kts` / wrapper；
+- Kotlin 入口 `HhppsMod`、`HhppsConfig`、`HhppsAttributes`（exo_battery / mag_deflect）、`HhppsPackets`（2 个示例包）；
+- `neoforge.mods.toml`、`pack.mcmeta`、`hhpps.mixins.json`、中英 lang。
+
+验收：
+- `./gradlew build` 成功；`runServer` 能启动到 "Done" 且日志出现 `HHPPs ready`；
+- KFF 装入 `libs/` 后 `runClient` 可进主菜单（P0 收尾时补）。
+
+## P1 匹配 + 对局主循环（最大风险区，优先）
+
+### P1a 核心（无 GUI）
+- `datapack/` 注册 `hhpps:match_1..match_8` 空维度（superflat void，固定白天，`doDaylightCycle=false`）；
+- `MapCatalog` 扫描 `config/hhpps/maps/*.json`（校验见 schemas §1）；
+- `StructureTemplateLoader` 读任意 NBT → `StructureTemplate`（自实现解析，不经 datapack 数据源）；
+- `StructurePlacer` + `JigsawAssembler`（确定性拼图连接）；
+- `MatchInstance` 状态机 + `MatchManager`（tick 驱动）+ `MatchWorldProtection`（bounds、禁放置、破坏白名单、实体清理）；
+- `QueueService`（最小版：命令入队 `hhpps queue join`）、`MatchServerAllocator`（A 实现）；
+- TDM 规则：击杀/重生计时/胜负判定/黑屏过场/传送进出。
+
+验收：命令可开一场 5v5v5，结构正确落位，出界被传回，对局结束整图复位重启无残留。
+
+### P1b GUI/组队/bot
+- `MatchMenuScreen`（选图→入队→状态）、`PartyService`、`MatchAssignedPayload`、比分 HUD；
+- `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
+- 中途加入/观战/掉线 2 分钟宽限。
+
+验收：端到端跑通"开服 → 入队 → 进图 → 打完 → 结算 → 回大厅"。
+
+## P2 装备/配枪（TACZ）
+
+- `Loadout` 模型与 `set_loadout` 包；对局开始时发装备（4 槽：主/副/战术/特殊）；
+- `GunCodec`（schemas §2）+ 单测（编解码往返、非法输入 fuzz）;
+- `TaczBridge`：`GunItemBuilder` 重建 + 白名单校验；`ChangeGunPropertyEvent` 挂钩预留；
+- `GunRackScreen`/`LoadoutScreen`：列表、命名保存、复制/粘贴改枪码、错误提示；`GunPresetStore`（DB）+ 登录同步。
+
+验收：任意两把合法枪生成改枪码 → 友人导入 → 进对局装备一致；非法码被拒绝并提示。
+
+## P3 重生 + 雷达/共享标记
+
+- `SmartRespawner`（GroundSampler/LosTester + 评分，含单测）；
+- `VisibilityService` + `ChunkMap$TrackedEntity` Mixin（路线 A）+ 射线预算；
+- `EnemyPingHub`/`SoundRadarService`/`ShareMark` + 客户端 `RadarOverlayRenderer`（Xaero 叠加层，4 类图标：队友/队友视野敌人/耳机/信号弹）；
+- 静步鞋/超感耳机/信号弹的"采集侧"实现。
+
+验收：敌人绕后接近时雷达不显示；队友可见敌人出现在我方地图；180° 前向+LOS 规则可复现验证（内置 debug 命令打印判定表）。
+
+## P4 进度系统 + 语音
+
+- `ProgressionDao`/`Database`（SQLite→MySQL）、`GunLevelService`（Long+饱和截断）、`AssistTracker`（按伤害占比）、`RankMath`（四计数器）+ 单测（含数值膨胀边界用例 1e10）；
+- `AdvancementHooks`："会玩就多玩"（10^4 六角星）；
+- `RankScreen`（图标素材放 `assets/hhpps/textures/rank/`，素材来源待定）；
+- `TeamVoiceService` + `VoiceBridge`（PV BroadcastSource 路由；对局进出/掉线/换队）。
+
+验收：击杀/助攻落库正确；重启服务端数据保留；语音按队隔离（外人听不到）。
+
+## P5 特殊装备池（两批）
+
+- 第一批（低风险被动）：爆反装甲、磁偏转、综合补给包、静步鞋；
+- 第二批（状态/位移/侦查）：外骨骼、起搏器（Downed 全局状态）、狂暴针剂、喷气背包、超感耳机、自爆冷罐、信号弹。
+
+验收：每件装备的"状态机 + 溢出边界 + 对应单测/调试命令"齐全；HUD（电量/磁偏转/针剂时长/冷罐圈）显示正确。
+
+## P6 收尾
+
+- 地图制作工具文档（metadata 模板 + NBT 导出流程）；
+- 性能压测（15 人并发 4 局）、反作弊审查清单逐条核对；
+- 版本矩阵 CI：NeoForge 补丁级 + TACZ/ParCool/Xaero/PV 版本锁定 + `runClient/runServer` 冒烟；
+- 发布渠道（Modrinth/CurseForge）与 KFF/PV 依赖说明。
+
+## 测试策略
+
+- 单元测试（Kotlin JUnit5，`src/test/kotlin`）：`GunCodec`、`RankMath`、`SmartRespawner`（mock 射线）、`QueueService` 排序；
+- GameTest：结构放置/复位、bounds 拦截、TDM 计分；
+- 手工验收：每阶段结束按"验收"行逐条过（会记入 `docs/acceptance/Px.md`）。
+
+## 当前 P0 已知收尾项
+
+1. `libs/` 放 KFF 5.13.0（**dev 不需要**，Gradle classpath 自带 stdlib；正式发布由用户安装）。
+2. P1 起需要真正的 `config/hhpps/maps` 样例 + 一张 `.nbt`（用户提供或我用结构方块自建 demo 图）。
+3. CI 环境（GitHub Actions + 服务器冒烟）在 P1 末尾搭。
