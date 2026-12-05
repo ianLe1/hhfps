@@ -36,7 +36,9 @@ object LoadoutService {
                 missingGuns += spec.gunId
                 return null
             }
-            val kept = spec.attachments.filter { (_, id) -> TaczBridge.isAttachment(id) }
+            val kept = spec.attachments.filter { (_, id) ->
+                TaczBridge.isAttachment(id) && TaczBridge.attachmentAllowed(spec.gunId, id)
+            }
             droppedAttachments += spec.attachments.size - kept.size
             return spec.copy(attachments = kept)
         }

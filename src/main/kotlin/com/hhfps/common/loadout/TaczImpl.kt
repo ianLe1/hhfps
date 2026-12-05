@@ -42,6 +42,33 @@ internal object TaczImpl {
         return builder.build()
     }
 
+    /** Every attachment known to TaCZ as (id, typeName). */
+    fun allAttachments(): List<Pair<String, String>> =
+        com.tacz.guns.api.TimelessAPI.getAllCommonAttachmentIndex()
+            .map { it.key.toString() to it.value.type.serializedName }
+            .sortedBy { it.first }
+
+    private val allowedCache = HashMap<String, List<Pair<String, String>>>()
+
+    /** Attachments this specific gun accepts (TaCZ validates compatibility itself). */
+    fun allowedAttachments(gunId: String): List<Pair<String, String>> {
+        allowedCache[gunId]?.let { return it }
+        val gunStack = buildGun(GunSpec(gunId)) ?: return emptyList()
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(gunStack) ?: return emptyList()
+        val out = allAttachments().mapNotNull { (attId, type) ->
+            val rl = ResourceLocation.tryParse(attId) ?: return@mapNotNull null
+            val attStack = com.tacz.guns.api.item.builder.AttachmentItemBuilder.create().setId(rl).build()
+                ?: return@mapNotNull null
+            if (runCatching { gun.allowAttachment(gunStack, attStack) }.getOrDefault(false)) attId to type else null
+        }
+        allowedCache[gunId] = out
+        return out
+    }
+
+    /** Does this gun accept this attachment? (used to sanitize incoming loadouts) */
+    fun attachmentAllowed(gunId: String, attId: String): Boolean =
+        allowedAttachments(gunId).any { it.first == attId }
+
     fun buildAmmo(ammoId: String, count: Int): ItemStack? {
         val rl = ResourceLocation.tryParse(ammoId) ?: return null
         return com.tacz.guns.api.item.builder.AmmoItemBuilder.create()

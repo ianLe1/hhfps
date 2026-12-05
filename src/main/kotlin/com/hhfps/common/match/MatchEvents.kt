@@ -26,6 +26,12 @@ object MatchEvents {
     fun onServerTick(event: ServerTickEvent.Post) {
         MatchManager.onTick(event.server)
         MatchSelfTest.onTick(event.server)
+        // practice range upkeep (ammo/health/fall recovery) for players inside hhfps:range
+        for (player in event.server.playerList.players) {
+            if (com.hhfps.common.range.RangeService.isInRange(player)) {
+                com.hhfps.common.range.RangeService.tick(player)
+            }
+        }
     }
 
     fun onDeath(event: LivingDeathEvent) {
@@ -39,7 +45,7 @@ object MatchEvents {
         val player = event.entity as? ServerPlayer ?: return
         val instance = MatchManager.instanceOf(player) ?: return
         if (instance.state == MatchState.LIVE || instance.state == MatchState.PREPARING || instance.state == MatchState.ENDING) {
-            instance.teleportToTeamSpawn(player)
+            instance.respawnPlayer(player)
         }
     }
 
@@ -78,6 +84,9 @@ object MatchEvents {
     }
 
     fun onLogout(event: PlayerEvent.PlayerLoggedOutEvent) {
-        (event.entity as? ServerPlayer)?.let { MatchManager.onLogout(it) }
+        (event.entity as? ServerPlayer)?.let {
+            MatchManager.onLogout(it)
+            com.hhfps.common.range.RangeService.onLogout(it)
+        }
     }
 }

@@ -19,6 +19,12 @@ object TaczBridge {
 
     fun isAttachment(id: String): Boolean = available && runCatching { TaczImpl.isAttachment(id) }.getOrDefault(false)
 
+    fun allowedAttachments(gunId: String): List<Pair<String, String>> =
+        if (!available) emptyList() else runCatching { TaczImpl.allowedAttachments(gunId) }.getOrDefault(emptyList())
+
+    fun attachmentAllowed(gunId: String, attId: String): Boolean =
+        available && runCatching { TaczImpl.attachmentAllowed(gunId, attId) }.getOrDefault(false)
+
     fun gunAmmoId(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunAmmoId(gunId) }.getOrNull()
 
     fun buildGun(spec: GunSpec): ItemStack? = if (!available) null else runCatching { TaczImpl.buildGun(spec) }.getOrNull()

@@ -61,7 +61,16 @@
 - ✅ `SetLoadoutPayload` / `LoadoutSyncPayload`（含枪列表快照）+ 客户端 `ClientState` 缓存。
 - ✅ 主菜单「配装 LOADOUT」页（`LoadoutPanel`）：4 槽点击选中、枪列表翻页、
   保存/载入预设（`config/hhfps/loadouts.json`）、复制改枪码、粘贴导入、清空、状态提示。
-- ⏳ 改枪台 GUI（可视化拖配件）、枪械等级与解锁、`ChangeGunPropertyEvent` 钩子。
+- ✅ **改枪（配件编辑）**：配装页每把枪的「改枪」按钮 → 6 类配件（瞄准镜/枪口/枪托/握把/激光/扩容弹匣）
+  用 `-` / `+` 循环切换（循环到“无”即卸下）；可选列表由服务端用
+  `TimelessAPI.getAllCommonAttachmentIndex()` + `IGun.allowAttachment()` **按枪过滤**后下发
+  （`GunAttachQueryPayload` → `GunAttachmentsPayload`），保存时服务端再做一次
+  `attachmentAllowed()` 校验，非法配件直接丢弃。
+- ✅ **本地靶场**：主菜单「本地靶场 · PRACTICE RANGE」按钮（或 `/hhfps range`）→ 固定维度
+  `hhfps:range` 一次性建成靶场（石制甲板、3 条 12/24/36 格靶道、靶块+白色混凝土+萤石照明、
+  弹药桶装饰）；进入后按配装发枪、**每 2 秒自动补弹药/回血**、掉下去自动拉回射击线，
+  `/hhfps range leave` 回大厅。靶场不参与任何对局状态。
+- ⏳ 改枪台可视化 GUI（拖拽配件到枪上）、枪械等级与解锁、`ChangeGunPropertyEvent` 钩子。
 
 验收：✅ 改枪码生成→服务端校验→保存→进对局拿到同一套枪（已实测）。
 

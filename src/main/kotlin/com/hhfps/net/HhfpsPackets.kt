@@ -137,6 +137,34 @@ object HhfpsPackets {
             },
         )
 
+        registrar.playToServer(
+            GunAttachQueryPayload.TYPE,
+            GunAttachQueryPayload.STREAM_CODEC,
+            object : IPayloadHandler<GunAttachQueryPayload> {
+                override fun handle(payload: GunAttachQueryPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    val player = context.player() as? net.minecraft.server.level.ServerPlayer ?: return
+                    context.enqueueWork {
+                        val entries = com.hhfps.common.loadout.TaczBridge.allowedAttachments(payload.gunId)
+                            .joinToString("\n") { (id, type) -> "$id|$type" }
+                        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                            player,
+                            GunAttachmentsPayload(payload.gunId, entries),
+                        )
+                    }
+                }
+            },
+        )
+
+        registrar.playToClient(
+            GunAttachmentsPayload.TYPE,
+            GunAttachmentsPayload.STREAM_CODEC,
+            object : IPayloadHandler<GunAttachmentsPayload> {
+                override fun handle(payload: GunAttachmentsPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork { com.hhfps.client.ClientState.onGunAttachments(payload.gunId, payload.entries) }
+                }
+            },
+        )
+
         registrar.playToClient(
             LoadoutSyncPayload.TYPE,
             LoadoutSyncPayload.STREAM_CODEC,
@@ -145,6 +173,8 @@ object HhfpsPackets {
                     context.enqueueWork {
                         com.hhfps.client.ClientState.onLoadoutSync(payload.code, payload.message)
                         com.hhfps.client.ClientState.knownGuns = payload.guns
+                        com.hhfps.client.loadout.GunListCache.save(payload.guns)
+                        com.hhfps.client.HhfpsClient.syncPendingLoadout(payload.code)
                         com.hhfps.client.HhfpsClient.maybeAutoLoadout()
                         LOGGER.info(
                             "loadout sync: ok={} guns={} code={} msg={}",
@@ -272,6 +302,35 @@ object HhfpsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetLoadoutPayload> =
                 StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SetLoadoutPayload::code, ::SetLoadoutPayload)
+        }
+    }
+
+    /** C2S: "which attachments does this gun accept?" (asked when opening the gun-mod screen). */
+    class GunAttachQueryPayload(val gunId: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<GunAttachQueryPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<GunAttachQueryPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("gun_attach_query"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, GunAttachQueryPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, GunAttachQueryPayload::gunId, ::GunAttachQueryPayload)
+        }
+    }
+
+    /** S2C: allowed attachments for one gun, "attachmentId|typeName" per line. */
+    class GunAttachmentsPayload(val gunId: String, val entries: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<GunAttachmentsPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<GunAttachmentsPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("gun_attachments"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, GunAttachmentsPayload> = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, GunAttachmentsPayload::gunId,
+                ByteBufCodecs.STRING_UTF8, GunAttachmentsPayload::entries,
+                ::GunAttachmentsPayload,
+            )
         }
     }
 

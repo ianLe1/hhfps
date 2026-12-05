@@ -31,6 +31,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private val loadoutPanel = LoadoutPanel()
     private var btnPartyA = Rect(0, 0, 0, 0)
     private var btnPartyB = Rect(0, 0, 0, 0)
+    private var btnRange = Rect(0, 0, 0, 0)
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -357,6 +358,19 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                     } else {
                         MatchmakerClient.createParty(name)
                     }
+                    return true
+                }
+                if (btnRange.contains(x, y)) {
+                    UiKit.click()
+                    com.hhfps.client.ClientState.pendingRangeEntry = true
+                    val addr = HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
+                    val data = net.minecraft.client.multiplayer.ServerData(
+                        "HHFPS-Range", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
+                    )
+                    net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                        this, Minecraft.getInstance(),
+                        net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                    )
                     return true
                 }
                 if (btnPartyB.contains(x, y)) {

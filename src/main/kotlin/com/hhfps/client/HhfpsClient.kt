@@ -22,11 +22,20 @@ object HhfpsClient {
     private var matchCaptureTicks = 0
     private var matchCaptured = false
     private var autoLoadoutSent = false
+    private var rangeRequested = false
     private var hubCaptureTicks = 0
     private var hubCaptured = false
 
     private fun onClientTick() {
         clientTick++
+        if (clientTick == 20 && com.hhfps.client.ClientState.knownGuns.isBlank()) {
+            // offline start: fall back to the cached gun index so the LOADOUT tab is usable
+            val cached = com.hhfps.client.loadout.GunListCache.load()
+            if (cached.isNotBlank()) {
+                com.hhfps.client.ClientState.knownGuns = cached
+                com.hhfps.HhfpsMod.LOGGER.info("loaded {} cached gun ids from disk", cached.lines().count { it.isNotBlank() })
+            }
+        }
         val mc = Minecraft.getInstance()
         val screen = mc.screen
         if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {
@@ -61,6 +70,16 @@ object HhfpsClient {
             return
         }
         connectingToMatch = false
+        if (System.getenv("HHFPS_RANGE") == "1" && !rangeRequested) {
+            rangeRequested = true
+            com.hhfps.client.ClientState.pendingRangeEntry = true
+        }
+        // practice range: right after joining a server, ask the server to drop us into the range
+        if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
+            ClientState.pendingRangeEntry = false
+            com.hhfps.HhfpsMod.LOGGER.info("requesting practice range")
+            mc.player!!.connection.sendCommand("hhfps range")
+        }
         if (System.getenv("HHFPS_CAPTURE") == "1" && ClientState.inMatch && !matchCaptured) captureMatch(mc)
         val pending = ClientState.pendingJoinMap ?: return
         if (mc.player == null || mc.screen != null || mc.connection == null) return
@@ -116,6 +135,14 @@ object HhfpsClient {
      * Dev helper (env `HHFPS_AUTOLOADOUT`): after the server syncs the gun list on login, push a
      * loadout without clicking the UI. Used by the automated end-to-end test.
      */
+    /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
+    fun syncPendingLoadout(serverCode: String) {
+        val pending = com.hhfps.client.loadout.PendingLoadout.load()
+        if (pending.isBlank() || pending == serverCode) return
+        com.hhfps.HhfpsMod.LOGGER.info("pushing locally edited loadout after login")
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(pending))
+    }
+
     fun maybeAutoLoadout() {
         if (autoLoadoutSent) return
         val spec = System.getenv("HHFPS_AUTOLOADOUT")

@@ -77,12 +77,32 @@ class MatchInstance(
         com.hhfps.common.loadout.LoadoutService.giveLoadout(player)
     }
 
+    /**
+     * Place a respawning player on an enemy-invisible spot near teammates (P3 smart respawn),
+     * then hand the loadout out again (death dropped the inventory).
+     */
+    fun respawnPlayer(player: ServerPlayer) {
+        val lvl = level ?: return
+        val res = SmartRespawner.pick(this, player)
+        player.setGameMode(GameType.SURVIVAL)
+        player.inventory.clearContent()
+        player.setHealth(player.maxHealth)
+        player.teleportTo(lvl, res.pos.x, res.pos.y, res.pos.z, player.yRot, player.xRot)
+        com.hhfps.common.loadout.LoadoutService.giveLoadout(player)
+        com.hhfps.HhfpsMod.LOGGER.info(
+            "smart respawn {}: pos=({}, {}, {}) fallback={} candidates={} safe={}",
+            player.gameProfile.name, "%.1f".format(res.pos.x), "%.1f".format(res.pos.y), "%.1f".format(res.pos.z),
+            res.usedFallback, res.candidates, res.safe,
+        )
+    }
+
     /** Called from the tick loop. Returns false once the instance is fully dead. */
     fun tick(): Boolean {
         when (state) {
             MatchState.LIVE -> {
                 elapsedTicks++
                 if (elapsedTicks % 20 == 0) sendHud()
+                if (System.getenv("HHFPS_FAKE_KILL") == "1" && elapsedTicks % 400 == 200) devFakeDeath()
                 // dev only: exercise the kill-feed pipeline without a second player
                 if (System.getenv("HHFPS_FAKE_FEED") == "1" && elapsedTicks % 100 == 0) {
                     sendKillFeed("Bot-${(elapsedTicks / 100) % 3 + 1}", "Bot-${(elapsedTicks / 100 + 1) % 3 + 1}")
@@ -151,6 +171,19 @@ class MatchInstance(
             broadcast(Component.literal("${victim.gameProfile.name} 阵亡"))
         }
         sendHud()
+    }
+
+    /** Dev only: kill a participant and force a respawn 3s later, to exercise smart respawn. */
+    private fun devFakeDeath() {
+        val server = level?.server ?: return
+        val victim = allPlayers.mapNotNull { server.playerList.getPlayer(it) }.firstOrNull { it.isAlive } ?: return
+        com.hhfps.HhfpsMod.LOGGER.info("dev fake death: {}", victim.gameProfile.name)
+        victim.setHealth(0.5f)
+        victim.hurt(level!!.damageSources().genericKill(), 10f)
+        Thread {
+            Thread.sleep(3000)
+            server.execute { runCatching { victim.respawn() } }
+        }.apply { isDaemon = true }.start()
     }
 
     /** Tell one player which map/mode/team they landed in (drives the client banner). */

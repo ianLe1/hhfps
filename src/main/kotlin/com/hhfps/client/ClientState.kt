@@ -42,7 +42,25 @@ object ClientState {
         loadoutSyncedAt = System.currentTimeMillis()
     }
 
-    fun knownGunIds(): List<String> = knownGuns.split('\n').filter { it.isNotBlank() }
+    /** gunId -> [(attachmentId, typeName)] as reported by the server. */
+    private val gunAttachments = java.util.concurrent.ConcurrentHashMap<String, List<Pair<String, String>>>()
+
+    fun onGunAttachments(gunId: String, entries: String) {
+        gunAttachments[gunId] = entries.split('\n').mapNotNull { line ->
+            val parts = line.split('|', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }
+    }
+
+    fun attachmentsFor(gunId: String): List<Pair<String, String>>? = gunAttachments[gunId]
+
+    fun knownGunIds(): List<String> {
+        val live = knownGuns.split('\n').filter { it.isNotBlank() }
+        if (live.isNotEmpty()) return live
+        val cached = com.hhfps.client.loadout.GunListCache.load().split('\n').filter { it.isNotBlank() }
+        if (cached.isNotEmpty()) knownGuns = cached.joinToString("\n")
+        return cached
+    }
 
     /** Match-start banner (shown for a few seconds by the HUD layer). */
     data class MatchBanner(val title: String, val subtitle: String, val untilMillis: Long)
@@ -55,6 +73,10 @@ object ClientState {
         val sub = "$mode · ${teams} 队 x $teamSize 人 · 你是队伍 ${teamIndex + 1}"
         matchBanner = MatchBanner(title, sub, System.currentTimeMillis() + 5_000L)
     }
+
+    /** Set when the player asked for the practice range from the menu; consumed after login. */
+    @Volatile
+    var pendingRangeEntry: Boolean = false
 
     /** Short notice shown on the main menu after leaving / losing a server connection. */
     @Volatile

@@ -32,6 +32,21 @@ object MatchCommands {
                 .then(Commands.literal("leave").executes { ctx -> leave(ctx.source) }),
         )
 
+        root.then(
+            Commands.literal("range")
+                .executes { ctx ->
+                    val player = ctx.source.playerOrException
+                    com.hhfps.common.range.RangeService.enter(player)
+                    1
+                }
+                .then(
+                    Commands.literal("leave").executes { ctx ->
+                        com.hhfps.common.range.RangeService.leave(ctx.source.playerOrException)
+                        1
+                    },
+                ),
+        )
+
         root.then(Commands.literal("status").executes { ctx -> status(ctx.source) })
         root.then(Commands.literal("menu").executes { ctx -> menu(ctx.source) })
 
