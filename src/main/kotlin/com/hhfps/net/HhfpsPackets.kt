@@ -56,6 +56,26 @@ object HhfpsPackets {
                     context: net.neoforged.neoforge.network.handling.IPayloadContext,
                 ) {
                     com.hhfps.client.ClientState.loadingOverlayText = if (payload.show) payload.text else null
+                    LOGGER.info("client received loading_overlay show={} text={}", payload.show, payload.text)
+                    if (payload.show) {
+                        // dev sync probe: answer S2C with a C2S ack so both directions are exercised
+                        runCatching {
+                            net.neoforged.neoforge.network.PacketDistributor.sendToServer(SyncTestPayload("ack:" + payload.text))
+                        }
+                    }
+                }
+            },
+        )
+
+        registrar.playToServer(
+            SyncTestPayload.TYPE,
+            SyncTestPayload.STREAM_CODEC,
+            object : IPayloadHandler<SyncTestPayload> {
+                override fun handle(
+                    payload: SyncTestPayload,
+                    context: net.neoforged.neoforge.network.handling.IPayloadContext,
+                ) {
+                    LOGGER.info("server received sync ack from client: {}", payload.message)
                 }
             },
         )
@@ -88,6 +108,19 @@ object HhfpsPackets {
                     ByteBufCodecs.STRING_UTF8, LoadingOverlayPayload::text,
                     ::LoadingOverlayPayload,
                 )
+        }
+    }
+
+    /** C2S dev probe: client acknowledgement of the sync-test overlay. */
+    class SyncTestPayload(val message: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<SyncTestPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<SyncTestPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("sync_test"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SyncTestPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SyncTestPayload::message, ::SyncTestPayload)
         }
     }
 

@@ -64,6 +64,11 @@ object MatchEvents {
         }
     }
 
+    fun onLogin(event: PlayerEvent.PlayerLoggedInEvent) {
+        val player = event.entity as? ServerPlayer ?: return
+        MatchManager.sendSyncProbe(player)
+    }
+
     fun onLogout(event: PlayerEvent.PlayerLoggedOutEvent) {
         (event.entity as? ServerPlayer)?.let { MatchManager.onLogout(it) }
     }

@@ -113,3 +113,28 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   为 dev 环境第三方 addon 客户端 mixin 引用被 RuntimeDistCleaner 拦截，属无害警告（不影响专用服务器）。
 - TaCZ Tweaks 的 1.21.1 仅 alpha 通道；mods.toml 中其依赖版本门限为 `[3.0.0-alpha,)`。
 - `:core` 源码已并入 mod sourceSet（dev 类加载问题修复），`:core` 模块保留用于离线单测。
+
+## 2026-12-05 客户端同步测试（PrismLauncher `hhfps` 实例）
+
+环境：PrismLauncher 实例 `hhfps`（MC 1.21.1 + NeoForge 21.1.268，含完整 client modpack/Connector），
+服务端为本地 dev `runServer`（25565，`online-mode=false`），客户端以离线账号自动进服。
+
+**结果：双向自定义包同步通过**
+- S2C：`client received loading_overlay show=true text=sync-test:Tester`（客户端日志）
+- C2S：`server received sync ack from client: ack:sync-test:Tester`（服务端日志）
+
+**测试中处理/发现的问题**
+1. `tacz_caliber_ammo 0.5.1` 与 TACZ `1.2.0-hotfix` **不兼容**：mixin 注入目标
+   `GunHudOverlay.handleInventoryAmmo` 不存在 → 客户端 `InvalidInjectionException`。
+   已移出 `libs/incompatible/`（客户端/服务端同步禁用）。
+2. 客户端 pack 中只适配旧 TACZ 的 addon 会冲突：`tacz_fpm_compat`、`tacz_x_guns_lights_addon`、
+   `tacz_tactical_breaching`、`curios_for_ammo_box` 已移入实例 `mods-disabled/`（可还原）。
+3. **Veinminer** 由 KotlinLangForge（`klf:1`）编译，服务端只有 KFF → 服务端加载崩溃；
+   且其客户端进服时发送 `veinminer:join` 到无该模组的服务端会直接让客户端报错断开。
+   已从客户端与服务端移出（暂存 `mods-disabled/`、`libs/disabled/`）。
+4. 客户端有 Curios API（网络通道 17 个），服务端补装 `curios-neoforge-9.6.1` 后通道校验通过。
+5. `mods.toml` 中 Xaero World Map 版本门限修正：1.21.1 的 worldmap 是 1.x（如 1.47.0），
+   之前误写 `[25.0.0,)` 会让客户端拒绝加载。
+6. 复测方法：`HHFPS_SELFTEST` 不启用，服务端 `runServer` 常驻；客户端
+   `prismlauncher -l <instance-id> -s localhost:25565 -o <name>` 自动进服；
+   服务端日志 grep `sync probe sent|sync ack` 即可验证双向同步。

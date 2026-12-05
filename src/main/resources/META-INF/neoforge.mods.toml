@@ -82,7 +82,7 @@ side = "CLIENT"
 [[dependencies.hhfps]]
 modId = "xaeroworldmap"
 type = "optional"
-versionRange = "[25.0.0,)"
+versionRange = "[1.0.0,)"  # world map uses 1.x version numbers (e.g. 1.47.0 on 1.21.1)
 ordering = "AFTER"
 side = "CLIENT"
 

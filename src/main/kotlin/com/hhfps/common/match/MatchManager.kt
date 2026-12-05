@@ -215,6 +215,13 @@ object MatchManager {
         return startMatch(map, players, custom) != null
     }
 
+    fun sendSyncProbe(player: ServerPlayer) {
+        val overlay = HhfpsPackets.LoadingOverlayPayload(true, "sync-test:" + player.gameProfile.name)
+        PacketDistributor.sendToPlayer(player, overlay)
+        PacketDistributor.sendToPlayer(player, HhfpsPackets.LoadingOverlayPayload(false, ""))
+        LOGGER.info("sync probe sent to {}", player.gameProfile.name)
+    }
+
     fun sendOverlay(instance: MatchInstance, show: Boolean, text: String) {
         val srv = server ?: return
         val payload = HhfpsPackets.LoadingOverlayPayload(show, text)

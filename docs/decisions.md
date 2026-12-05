@@ -15,7 +15,7 @@
 | TACZ | **1.21.1-1.2.0-hotfix**（NeoForge 正式版） | 已核实源码：`GunItemBuilder.putAttachment`、`IGun.installAttachment`、`minecraft:custom_data`；mod 自报版本 `1.2.0-hotfix` |
 | [TACZ] LesRaisins Tactical Equipements | **0.4.4**（官方 NeoForge 1.21.1） | 要求 TACZ `[1.2.0-hotfix,1.3)`、NeoForge `[21.1.233,)`；Hhfps 依赖声明为 optional |
 | TaCZ Tweaks | **3.0.0-alpha.12+1.21.1-neoforge**（alpha 通道） | 破坏方块的责任方（2.2.4）；要求 YACL `[3.8.2+1.21.1-neoforge,)`、TACZ `[1.2.0,1.2.1)`、NeoForge `[21.1.219,)` |
-| TacZ: Caliber Ammo | **0.5.1**（CurseForge，NeoForge 1.21.1） | 弹药口径系统重做；`tacz_caliber_ammo-neoforge-0.5.1+1.21.1.jar` |
+| TacZ: Caliber Ammo | **0.5.1**（CurseForge，NeoForge 1.21.1） | ⚠️ **与 TACZ 1.2.0-hotfix 不兼容**（mixin 目标 `GunHudOverlay.handleInventoryAmmo` 在 hotfix 中已不存在，客户端崩溃）。暂存 `libs/incompatible/`，待其更新或 TACZ 降级方案确定 |
 | YACL (YetAnotherConfigLib) | **3.8.2+1.21.1-neoforge** | TaCZ Tweaks 的前置（需要在客户端/服务器都装） |
 | ParCool | **1.21.1-4.0.2.0** | 注意：1.21.1 版依赖 Curios API |
 | Xaero's Minimap | **26.6.0**（`neoforge-1.21.1-26.6.0`） | client-only |
