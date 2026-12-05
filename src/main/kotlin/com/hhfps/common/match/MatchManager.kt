@@ -41,10 +41,12 @@ object MatchManager {
         matches.clear()
         playerMatch.clear()
         MapCatalog.reload()
+        MatchmakerService.start(s)
         LOGGER.info("match manager attached ({} match dimensions)", allocator?.freeCount() ?: 0)
     }
 
     fun detach() {
+        MatchmakerService.stop()
         matches.toList().forEach { endMatch(it) }
         queue.clear()
         matches.clear()
@@ -64,6 +66,50 @@ object MatchManager {
         scoreLimitPerTeam = HhfpsConfig.matchScoreLimit.get(),
         timeLimitSeconds = HhfpsConfig.matchTimeLimitMinutes.get() * 60,
     )
+
+    // ---- shared helpers (used by MatchmakerService) ----
+
+    fun matchRules(): MatchRules = rules()
+
+    fun hasCapacity(): Boolean =
+        (allocator?.freeCount() ?: 0) > 0 &&
+            (matches.size + MatchmakerService.pendingCount()) < HhfpsConfig.maxConcurrentMatches.get()
+
+    fun acquireDimension(): ResourceKey<Level>? = allocator?.acquire()
+
+    fun releaseDimension(dimension: ResourceKey<Level>) = allocator?.release(dimension)
+
+    /** Join a player into a pre-assigned match (called on login). */
+    fun joinPendingAssignment(srv: MinecraftServer, pa: MatchmakerService.PendingAssignment, playerName: String): Boolean {
+        val player = srv.playerList.getPlayerByName(playerName) ?: return false
+        val level = srv.getLevel(pa.dimension) ?: return false
+        val existing = pa.instance
+        if (existing != null && matches.contains(existing) && existing.state != MatchState.DEAD && existing.state != MatchState.ABORTED) {
+            existing.addPlayer(player, existing.allPlayers.size % existing.teams.size)
+            playerMatch[player.uuid] = existing
+            existing.teleportToTeamSpawn(player)
+            PacketDistributor.sendToPlayer(player, HhfpsPackets.MatchStatePayload(1))
+            player.sendSystemMessage(Component.literal("已加入进行中的对局：${existing.metadata.id}"))
+            return true
+        }
+        val instance = MatchInstance(pa.map, pa.dimension, rules())
+        instance.addPlayer(player, 0)
+        playerMatch[player.uuid] = instance
+        try {
+            instance.begin(level)
+        } catch (t: Throwable) {
+            LOGGER.error("pending match start failed", t)
+            playerMatch.remove(player.uuid)
+            releaseDimension(pa.dimension)
+            return false
+        }
+        matches += instance
+        pa.instance = instance
+        PacketDistributor.sendToPlayer(player, HhfpsPackets.MatchStatePayload(1))
+        broadcastQueueStatus()
+        LOGGER.info("pending match started: map={} dim={} player={}", pa.map.id, pa.dimension.location(), playerName)
+        return true
+    }
 
     // ---- queue ----
 
@@ -141,6 +187,7 @@ object MatchManager {
         if (++queueCooldown % 20 == 0) {
             maybeStartQueueMatch()
         }
+        MatchmakerService.tick(s)
         if (menuProbeTicks.isNotEmpty()) {
             val iter = menuProbeTicks.entries.iterator()
             while (iter.hasNext()) {

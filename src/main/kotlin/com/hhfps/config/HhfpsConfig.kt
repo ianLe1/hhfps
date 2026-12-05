@@ -75,6 +75,23 @@ object HhfpsConfig {
         .comment("Max concurrent match instances per map.")
         .defineInRange("match.instances_per_map", 1, 1, 8)
 
+    /** Enable the pre-connection HTTP matchmaking service. */
+    val matchmakerEnabled: ModConfigSpec.ConfigValue<Boolean> = builder
+        .comment("Enable the HTTP matchmaking service (queue before joining the server).")
+        .define("matchmaker.enabled", true)
+
+    val matchmakerHost: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Bind host for the matchmaking HTTP service.")
+        .define("matchmaker.host", "127.0.0.1")
+
+    val matchmakerPort: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Bind port for the matchmaking HTTP service.")
+        .defineInRange("matchmaker.port", 8081, 1024, 65535)
+
+    val matchmakerAssignmentTimeoutTicks: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("How long a pending assignment waits for players to connect before expiring.")
+        .defineInRange("matchmaker.assignment_timeout_ticks", 6000, 100, 6000)
+
     val SPEC: ModConfigSpec = builder.build()
 }
 
@@ -92,10 +109,32 @@ object HhfpsClientConfig {
         .comment("Comma separated map ids offered by the main menu picker.")
         .define("match.map_options", "hhfps:selftest_arena,hhfps:demo")
 
+    /** Matchmaking HTTP service URL used by the main menu. */
+    val matchmakerUrl: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Matchmaking service URL for the main menu (http://host:port).")
+        .define("matchmaker.url", "http://localhost:8081")
+
     /** Last selected preferred map id. */
     val preferredMap: ModConfigSpec.ConfigValue<String> = builder
         .comment("Preferred map id sent with the auto-queue on join.")
         .define("match.preferred_map", "")
+
+    /** Enable the pre-connection HTTP matchmaking service. */
+    val matchmakerEnabled: ModConfigSpec.ConfigValue<Boolean> = builder
+        .comment("Enable the HTTP matchmaking service (queue before joining the server).")
+        .define("matchmaker.enabled", true)
+
+    val matchmakerHost: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Bind host for the matchmaking HTTP service.")
+        .define("matchmaker.host", "127.0.0.1")
+
+    val matchmakerPort: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Bind port for the matchmaking HTTP service.")
+        .defineInRange("matchmaker.port", 8081, 1024, 65535)
+
+    val matchmakerAssignmentTimeoutTicks: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("How long a pending assignment waits for players to connect before expiring.")
+        .defineInRange("matchmaker.assignment_timeout_ticks", 6000, 100, 6000)
 
     val SPEC: ModConfigSpec = builder.build()
 }

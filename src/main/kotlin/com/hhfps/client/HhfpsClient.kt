@@ -13,9 +13,33 @@ import net.neoforged.neoforge.common.NeoForge
 
 /** Client-only bootstrap (called from HhfpsMod only on the physical client). */
 object HhfpsClient {
-    /** After the main menu starts a connection, queue for the chosen map once in game. */
+    private var clientTick = 0
+    private var connectingToMatch = false
+
     private fun onClientTick() {
+        clientTick++
         val mc = Minecraft.getInstance()
+        val screen = mc.screen
+        if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {
+            val name = mc.user.name
+            if (MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED && clientTick % 20 == 0) {
+                MatchmakerClient.poll(name)
+            }
+            if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && !connectingToMatch) {
+                connectingToMatch = true
+                val addr = com.hhfps.config.HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
+                com.hhfps.HhfpsMod.LOGGER.info("match found, connecting to {}", addr)
+                val data = net.minecraft.client.multiplayer.ServerData(
+                    "HHFPS", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
+                )
+                net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                    screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                )
+                MatchmakerClient.resetLocal()
+            }
+            return
+        }
+        connectingToMatch = false
         val pending = ClientState.pendingJoinMap ?: return
         if (mc.player == null || mc.screen != null || mc.connection == null) return
         ClientState.pendingJoinMap = null

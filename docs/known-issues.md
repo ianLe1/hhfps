@@ -162,3 +162,21 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   若用户仍想保留 ModernUI 对其它原版界面的模糊，此改动不影响其它界面。
 - 注意：`-s localhost:25565` 是自动化测试用的自动进服参数；正常流程走主界面「开始匹配」。
 - 截图验证受 Wayland 限制（ffmpeg x11grab 抓不到游戏窗口），视觉验收以人工为准。
+
+## 2026-12-05 P1b：进服前匹配（pre-connection matchmaking）实测
+
+服务端 HTTP 匹配服务（默认 `http://127.0.0.1:8081`）：
+- `POST /hhfps/queue` `{"name","preferredMap"}`、`GET /hhfps/status?name=`、`POST /hhfps/queue/leave`
+- 队列达到 `match.min_players` → 服务端预分配（选图 + 维度槽位）→ 玩家状态 ASSIGNED
+- 客户端主菜单 `开始匹配` → HTTP 入队 → 每 20 tick 轮询 → ASSIGNED 后自动连接服务器
+- 登录消费分配：`pending match started` 直接进对局（无需先进大厅）
+
+实测日志（单客户端）：
+```
+17:24:08 matchmaker queue join: tester
+17:24:09 match assigned: players=tester map=hhfps:selftest_arena dim=hhfps:match_1
+17:27:34 Tester logged in
+17:27:35 pending match started: map=hhfps:selftest_arena dim=hhfps:match_1 player=Tester
+```
+配置项：`matchmaker.enabled/host/port`、`matchmaker.assignment_timeout_ticks`（默认 6000=5 分钟，
+慢客户端启动较久也不会丢分配）；客户端 `matchmaker.url`（默认 `http://localhost:8081`）。

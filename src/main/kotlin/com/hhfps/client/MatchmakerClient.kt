@@ -1,0 +1,109 @@
+package com.hhfps.client
+
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import com.hhfps.config.HhfpsClientConfig
+import org.slf4j.LoggerFactory
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+
+/**
+ * Client side of the pre-connection matchmaking service: the main menu queues over HTTP
+ * before the player ever joins the game server. When the server reports ASSIGNED, the
+ * main menu connects to the game server and the login consumes the assignment.
+ */
+object MatchmakerClient {
+    private val LOGGER = LoggerFactory.getLogger("hhfps/matchmaker")
+    private val gson = Gson()
+
+    enum class Phase { IDLE, QUEUED, ASSIGNED }
+
+    @Volatile
+    var phase: Phase = Phase.IDLE
+
+    @Volatile
+    var queueSize: Int = 0
+
+    @Volatile
+    var map: String = ""
+
+    @Volatile
+    var message: String = ""
+
+    @Volatile
+    private var busy = false
+
+    private val http: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofMillis(2500))
+        .build()
+
+    fun baseUrl(): String =
+        runCatching { HhfpsClientConfig.matchmakerUrl.get() }.getOrDefault("http://localhost:8081").trimEnd('/')
+
+    fun join(name: String, preferredMap: String) {
+        post("/hhfps/queue", gson.toJson(mapOf("name" to name, "preferredMap" to preferredMap)))
+    }
+
+    fun leave(name: String) {
+        post("/hhfps/queue/leave", gson.toJson(mapOf("name" to name)))
+        resetLocal()
+    }
+
+    fun poll(name: String) {
+        if (busy) return
+        busy = true
+        val uri = URI.create(baseUrl() + "/hhfps/status?name=" + URLEncoder.encode(name, "UTF-8"))
+        val req = HttpRequest.newBuilder(uri).timeout(Duration.ofMillis(2500)).GET().build()
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .thenAccept { resp -> applyStatus(resp.body()) }
+            .exceptionally {
+                busy = false
+                null
+            }
+            .thenRun { busy = false }
+    }
+
+    fun resetLocal() {
+        phase = Phase.IDLE
+        message = ""
+        queueSize = 0
+        map = ""
+    }
+
+    private fun post(path: String, body: String) {
+        if (busy) return
+        busy = true
+        val req = HttpRequest.newBuilder(URI.create(baseUrl() + path))
+            .timeout(Duration.ofMillis(2500))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build()
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .thenAccept { resp -> applyStatus(resp.body()) }
+            .exceptionally {
+                LOGGER.warn("matchmaker request failed: {}", it.message)
+                busy = false
+                null
+            }
+            .thenRun { busy = false }
+    }
+
+    private fun applyStatus(body: String) {
+        runCatching {
+            val json = JsonParser.parseString(body).asJsonObject
+            phase = when (json.get("phase")?.asString) {
+                "ASSIGNED" -> Phase.ASSIGNED
+                "QUEUED" -> Phase.QUEUED
+                else -> Phase.IDLE
+            }
+            queueSize = json.get("queueSize")?.asInt ?: 0
+            map = json.get("map")?.asString ?: ""
+            message = json.get("message")?.asString ?: ""
+            LOGGER.info("matchmaker status: {} queue={} map={}", phase, queueSize, map)
+        }.onFailure { LOGGER.warn("matchmaker bad response: {}", body.take(160)) }
+    }
+}

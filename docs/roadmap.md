@@ -33,6 +33,7 @@
 - ✅ 队列同步 `QueueStatusPayload`/`QueueActionPayload`；加载黑屏 `LoadingOverlayLayer`
 - ✅ **主菜单→连接→大厅→入队→对局开始** 全流程真实客户端验证（players=1 实际开局）
 - ✅ ModernUI 背景模糊规避（自定义界面重写 `renderBackground` 为空）
+- ✅ **进服前匹配（pre-connection matchmaking）**：服务端内置 HTTP 匹配服务（默认 `127.0.0.1:8081`），客户端主菜单入队/轮询，匹配成功（ASSIGNED）后才连接游戏服务器，登录时消费分配直接进入对局；端到端实测通过
 - ⏳ `PartyService`、`MatchAssignedPayload`、比分 HUD、bot；
 - `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
 - 中途加入/观战/掉线 2 分钟宽限。

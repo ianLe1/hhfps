@@ -67,7 +67,10 @@ object MatchEvents {
     fun onLogin(event: PlayerEvent.PlayerLoggedInEvent) {
         val player = event.entity as? ServerPlayer ?: return
         MatchManager.sendSyncProbe(player)
-        // lobby panel: show live queue status right after connecting (P1b)
+        val srv = player.level().getServer()
+        if (srv != null && MatchmakerService.onPlayerLogin(srv, player.gameProfile.name)) {
+            return
+        }
         MatchManager.sendQueueStatus(player, open = true)
         if (System.getProperty("hhfps.devtools.menuprobe") == "true") {
             MatchManager.scheduleMenuProbe(player)

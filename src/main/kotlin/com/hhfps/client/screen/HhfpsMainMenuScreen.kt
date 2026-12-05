@@ -2,6 +2,7 @@ package com.hhfps.client.screen
 
 import com.hhfps.client.ClientState
 import com.hhfps.client.MatchUi
+import com.hhfps.client.MatchmakerClient
 import com.hhfps.config.HhfpsClientConfig
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
@@ -63,14 +64,16 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val dim = 0xFF8A9099.toInt()
         val white = 0xFFFFFFFF.toInt()
 
-        // primary "start match" button
+        // primary "start match" button (matchmaking happens BEFORE joining the server)
         val startHover = startRect.contains(mouseX, mouseY)
         guiGraphics.fill(startRect.x, startRect.y, startRect.right(), startRect.bottom(), if (startHover) 0xFFFF8A2A.toInt() else orange)
         guiGraphics.fill(startRect.x, startRect.y, startRect.right(), startRect.y + 2, white)
-        guiGraphics.drawCenteredString(
-            font, "开始匹配  ·  START MATCH",
-            startRect.x + startRect.w / 2, startRect.y + 16, 0xFF101010.toInt(),
-        )
+        val startLabel = when (MatchmakerClient.phase) {
+            MatchmakerClient.Phase.QUEUED -> "取消匹配  ·  排队中 ${MatchmakerClient.queueSize} 人"
+            MatchmakerClient.Phase.ASSIGNED -> "匹配成功  ·  正在连接服务器…"
+            MatchmakerClient.Phase.IDLE -> "开始匹配  ·  START MATCH"
+        }
+        guiGraphics.drawCenteredString(font, startLabel, startRect.x + startRect.w / 2, startRect.y + 16, 0xFF101010.toInt())
 
         // match config rows
         guiGraphics.drawString(font, "匹配模式", lx, top + 88, dim, false)
@@ -83,9 +86,11 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         drawSmallButton(guiGraphics, settingsRect, "设置", mouseX, mouseY)
         drawSmallButton(guiGraphics, quitRect, "退出游戏", mouseX, mouseY)
 
-        // footer: server + queue hint
+        // footer: server + matchmaking status
         guiGraphics.drawString(font, "服务器地址", lx, height - 52, dim, false)
-        guiGraphics.drawString(font, "未连接（点击开始匹配后自动连接并排队）", lx, height - 64, dim, false)
+        guiGraphics.drawString(font, "服务器地址（匹配成功后自动连接，无需先连服）", lx, height - 64, dim, false)
+        val mm = MatchmakerClient.message.ifBlank { "未匹配（匹配在服务器外完成，成功后才连接）" }
+        guiGraphics.drawString(font, mm, lx + 96, height - 52, if (MatchmakerClient.phase != MatchmakerClient.Phase.IDLE) orange else dim, false)
         guiGraphics.drawString(font, "对局中按 M 打开对局面板", lx, height - 14, 0xFF5A626B.toInt(), false)
 
         super.render(guiGraphics, mouseX, mouseY, partialTick)
@@ -186,7 +191,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val x = mouseX.toInt()
         val y = mouseY.toInt()
         if (button == 0) {
-            if (startRect.contains(x, y)) { enterMatch(); return true }
+            if (startRect.contains(x, y)) { onStartMatch(); return true }
             if (mapRect.contains(x, y)) {
                 if (mapOptions().isNotEmpty()) mapIndex = (mapIndex + 1) % mapOptions().size
                 HhfpsClientConfig.preferredMap.set(selectedMap())
@@ -202,11 +207,18 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         return super.mouseClicked(mouseX, mouseY, button)
     }
 
-    private fun enterMatch() {
+    /** Queue before joining the server; connection happens after ASSIGNED. */
+    private fun onStartMatch() {
+        val name = Minecraft.getInstance().user.name
+        when (MatchmakerClient.phase) {
+            MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
+            MatchmakerClient.Phase.IDLE -> MatchmakerClient.join(name, selectedMap())
+        }
+    }
+
+    private fun connectToServer() {
         val addr = addressBox.value.trim().ifBlank { "localhost" }
         HhfpsClientConfig.serverAddress.set(addr)
-        val preferred = selectedMap()
-        ClientState.pendingJoinMap = preferred.ifBlank { null }
         val mc = Minecraft.getInstance()
         val serverData = ServerData("HHFPS", addr, ServerData.Type.OTHER)
         net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
