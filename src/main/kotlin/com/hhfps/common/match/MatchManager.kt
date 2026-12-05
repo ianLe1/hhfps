@@ -223,7 +223,10 @@ object MatchManager {
             return null
         }
         matches += instance
-        sendOverlay(instance, false, "")
+        val matchState = HhfpsPackets.MatchStatePayload(1)
+        for (uuid in instance.allPlayers) {
+            srv.playerList.getPlayer(uuid)?.let { p -> PacketDistributor.sendToPlayer(p, matchState) }
+        }
         broadcastQueueStatus()
         LOGGER.info("match started: map={} dim={} players={}", map.id, dim.location(), players.size)
         return instance
@@ -244,6 +247,12 @@ object MatchManager {
         instance.allPlayers.forEach { playerMatch.remove(it) }
         allocator?.release(instance.dimension)
         broadcastQueueStatus()
+        val srv = server
+        if (srv != null) {
+            for (uuid in instance.allPlayers) {
+                srv.playerList.getPlayer(uuid)?.let { p -> sendQueueStatus(p, open = true) }
+            }
+        }
         LOGGER.info("match released: dim={}", instance.dimension.location())
     }
 

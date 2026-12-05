@@ -7,4 +7,16 @@ package com.hhfps.client
 object ClientState {
     @Volatile
     var loadingOverlayText: String? = null
+
+    /** Map id to queue for right after joining the server from the main menu. */
+    @Volatile
+    var pendingJoinMap: String? = null
+
+    /** Last map list string received from the server ("id|name" lines). */
+    @Volatile
+    var cachedMaps: String = ""
+
+    /** True while the local player is inside a running match. */
+    @Volatile
+    var inMatch: Boolean = false
 }

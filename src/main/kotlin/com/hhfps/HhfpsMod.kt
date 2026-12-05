@@ -47,6 +47,7 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         }
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            modContainer.registerConfig(ModConfig.Type.CLIENT, com.hhfps.config.HhfpsClientConfig.SPEC)
             com.hhfps.client.HhfpsClient.register(modEventBus)
         }
 

@@ -77,3 +77,25 @@ object HhfpsConfig {
 
     val SPEC: ModConfigSpec = builder.build()
 }
+
+/** Client-only settings for the CS-like main menu. */
+object HhfpsClientConfig {
+    private val builder: ModConfigSpec.Builder = ModConfigSpec.Builder()
+
+    /** Server address the "进入对局" button connects to. */
+    val serverAddress: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Server address the main menu connects to (host[:port]).")
+        .define("server.address", "localhost:25565")
+
+    /** Comma separated map ids offered by the main menu picker. */
+    val mapOptions: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Comma separated map ids offered by the main menu picker.")
+        .define("match.map_options", "hhfps:selftest_arena,hhfps:demo")
+
+    /** Last selected preferred map id. */
+    val preferredMap: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Preferred map id sent with the auto-queue on join.")
+        .define("match.preferred_map", "")
+
+    val SPEC: ModConfigSpec = builder.build()
+}

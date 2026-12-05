@@ -148,3 +148,17 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 - 验证：PrismLauncher 客户端进服后日志 `opening match menu (maps=1 queue=0)`，
   服务端 `menu probe sent to Tester`；客户端稳定运行无崩溃。
 - 注：Wayland 下 `ffmpeg x11grab` 无法抓取游戏窗口（黑图），截图验证受限，靠日志验证。
+
+## 2026-12-05 P1b-1.5：CS 风格主界面 + 对局大厅（真实客户端验证）
+
+- 主界面：`HhfpsMainMenuScreen` 通过 `ScreenEvent.Opening` 替换 `TitleScreen`
+  （暗色渐变、橙色强调、边框、人物立绘面板、模式/地图配置、服务器地址、开始匹配）。
+- 大厅：连接后服务端自动发 `QueueStatusPayload(open=true)` → `MatchMenuScreen` 弹出；
+  `MatchStatePayload(1)` 时自动关闭；对局结束后 `releaseMatch` 重发 `open=true` 回到大厅。
+- 全流程实测（单客户端）：主菜单点「开始匹配」→ 直连 localhost → 大厅弹出（maps=1 queue=0）
+  → 入队 → 服务端日志 `match started: map=hhfps:selftest_arena dim=hhfps:match_1 players=1`。
+- **ModernUI 模糊问题**：ModernUI 的 `MixinScreen` 在 `Screen.renderBackground` 中绘制高斯模糊背景，
+  覆盖我们的自定义 UI。已在两个界面重写 `renderBackground` 为空规避（自绘背景）。
+  若用户仍想保留 ModernUI 对其它原版界面的模糊，此改动不影响其它界面。
+- 注意：`-s localhost:25565` 是自动化测试用的自动进服参数；正常流程走主界面「开始匹配」。
+- 截图验证受 Wayland 限制（ffmpeg x11grab 抓不到游戏窗口），视觉验收以人工为准。

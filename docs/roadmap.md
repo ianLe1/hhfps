@@ -28,8 +28,12 @@
 验收：命令可开一场 5v5v5，结构正确落位，出界被传回，对局结束整图复位重启无残留。
 
 ### P1b GUI/组队/bot（进行中：P1b-1 已完成 2026-12-05）
-- ✅ `MatchMenuScreen`（选图循环 + 加入/离开队列 + 状态行，M 键或 `/hhfps menu` 打开，`QueueStatusPayload` S2C 同步）；✅ 加载黑屏 `LoadingOverlayLayer`；✅ 客户端 GUI 与真实客户端同步验证；
-- ⏳ `PartyService`、`MatchAssignedPayload`、比分 HUD；
+- ✅ **CS2 风格主界面替换 TitleScreen**（`HhfpsMainMenuScreen`：暗色渐变+橙色强调+人物立绘+匹配配置+开始匹配直连）
+- ✅ 对局大厅面板 `MatchMenuScreen`（连接后自动弹出实时队列；开打自动关闭、结束自动重开；M 键可手动开关）
+- ✅ 队列同步 `QueueStatusPayload`/`QueueActionPayload`；加载黑屏 `LoadingOverlayLayer`
+- ✅ **主菜单→连接→大厅→入队→对局开始** 全流程真实客户端验证（players=1 实际开局）
+- ✅ ModernUI 背景模糊规避（自定义界面重写 `renderBackground` 为空）
+- ⏳ `PartyService`、`MatchAssignedPayload`、比分 HUD、bot；
 - `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
 - 中途加入/观战/掉线 2 分钟宽限。
 

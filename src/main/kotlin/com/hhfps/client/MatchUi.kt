@@ -20,11 +20,21 @@ object MatchUi {
 
     fun handleStatus(status: HhfpsPackets.QueueStatusPayload) {
         lastStatus = status
+        if (status.maps.isNotBlank()) ClientState.cachedMaps = status.maps
         if (status.open) {
             LOGGER.info("opening match menu (maps={} queue={})", status.maps.count { it == '\n' } + 1, status.queueSize)
             val entries = mapEntries()
             if (selectedMap.isEmpty()) selectedMap = entries.firstOrNull()?.first ?: ""
             Minecraft.getInstance().setScreen(MatchMenuScreen())
+        }
+    }
+
+    fun handleMatchState(state: Int) {
+        ClientState.inMatch = state == 1
+        LOGGER.info("match state update: {}", state)
+        if (state == 1) {
+            val mc = Minecraft.getInstance()
+            if (mc.screen is MatchMenuScreen) mc.setScreen(null)
         }
     }
 

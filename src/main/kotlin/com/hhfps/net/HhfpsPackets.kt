@@ -30,10 +30,7 @@ object HhfpsPackets {
             MatchStatePayload.STREAM_CODEC,
             object : IPayloadHandler<MatchStatePayload> {
                 override fun handle(payload: MatchStatePayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
-                    LOGGER.info("client received match_state {}", payload.state)
-                    runCatching {
-                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(SyncTestPayload("ack:match_state"))
-                    }
+                    context.enqueueWork { com.hhfps.client.MatchUi.handleMatchState(payload.state) }
                 }
             },
         )
