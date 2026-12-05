@@ -29,6 +29,8 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var loggedPanel = false
     private var initialTabApplied = false
     private val loadoutPanel = LoadoutPanel()
+    private var btnPartyA = Rect(0, 0, 0, 0)
+    private var btnPartyB = Rect(0, 0, 0, 0)
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -199,6 +201,28 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val notice = com.hhfps.client.ClientState.lastNotice
         val msg = notice ?: MatchmakerClient.message.ifBlank { "服务器外匹配，成功后自动连接" }
         UiKit.smallLabel(g, font, msg, startRect.x + 18, sy, UiKit.DIM)
+
+        // ---- party (组队) ----
+        val py = sy + 14
+        val inParty = MatchmakerClient.partyCode.isNotBlank()
+        val bw = ((startRect.w - 8) / 2).coerceAtLeast(70)
+        btnPartyA = Rect(startRect.x, py, bw, 18)
+        btnPartyB = Rect(startRect.x + bw + 8, py, bw, 18)
+        if (inParty) {
+            UiKit.smallLabel(g, font, "队伍 ${MatchmakerClient.partyCode} · ${MatchmakerClient.partySize} 人", startRect.x, py + 4, UiKit.ORANGE)
+            partyButton(g, btnPartyA, "复制邀请码", mouseX, mouseY)
+            partyButton(g, btnPartyB, "离开队伍", mouseX, mouseY)
+        } else {
+            partyButton(g, btnPartyA, "创建队伍", mouseX, mouseY)
+            partyButton(g, btnPartyB, "加入队伍(剪贴板)", mouseX, mouseY)
+        }
+    }
+
+    private fun partyButton(g: GuiGraphics, r: Rect, label: String, mouseX: Int, mouseY: Int) {
+        val hovered = r.contains(mouseX, mouseY)
+        g.fill(r.x, r.y, r.right(), r.bottom(), if (hovered) 0x33FFFFFF else 0x1AFFFFFF)
+        g.fill(r.x, r.y, r.x + 2, r.bottom(), UiKit.ORANGE)
+        g.drawCenteredString(font, label, r.x + r.w / 2, r.y + 4, 0xFFE8EAED.toInt())
     }
 
     private fun drawStartButton(g: GuiGraphics, mouseX: Int, mouseY: Int, t: Long) {
@@ -325,6 +349,28 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             }
             if (selectedTab == 0) {
                 if (startRect.contains(x, y)) { UiKit.click(); onStartMatch(); return true }
+                if (btnPartyA.contains(x, y)) {
+                    UiKit.click()
+                    val name = Minecraft.getInstance().user.name
+                    if (MatchmakerClient.partyCode.isNotBlank()) {
+                        Minecraft.getInstance().keyboardHandler.setClipboard(MatchmakerClient.partyCode)
+                    } else {
+                        MatchmakerClient.createParty(name)
+                    }
+                    return true
+                }
+                if (btnPartyB.contains(x, y)) {
+                    UiKit.click()
+                    val name = Minecraft.getInstance().user.name
+                    if (MatchmakerClient.partyCode.isNotBlank()) {
+                        MatchmakerClient.leaveParty(name)
+                    } else {
+                        val clip = Minecraft.getInstance().keyboardHandler.getClipboard().trim().uppercase()
+                        if (clip.length in 3..8) MatchmakerClient.joinParty(name, clip)
+                        else MatchmakerClient.message = "剪贴板里没有有效的队伍邀请码"
+                    }
+                    return true
+                }
             }
             if (selectedTab == 1 && loadoutPanel.mouseClicked(x, y, button)) return true
         }

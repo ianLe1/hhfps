@@ -38,12 +38,32 @@ object MatchmakerClient {
     @Volatile
     var message: String = ""
 
+    /** Current party code (empty = solo). */
+    @Volatile
+    var partyCode: String = ""
+
+    @Volatile
+    var partySize: Int = 0
+
     @Volatile
     private var busy = false
 
     private val http: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofMillis(2500))
         .build()
+
+    /** Create a party (returns the code through [partyCode] once the response lands). */
+    fun createParty(name: String) {
+        partyGet("/hhfps/party?action=create&name=" + URLEncoder.encode(name, "UTF-8"))
+    }
+
+    fun joinParty(name: String, code: String) {
+        partyGet("/hhfps/party?action=join&name=" + URLEncoder.encode(name, "UTF-8") + "&code=" + URLEncoder.encode(code, "UTF-8"))
+    }
+
+    fun leaveParty(name: String) {
+        partyGet("/hhfps/party?action=leave&name=" + URLEncoder.encode(name, "UTF-8"))
+    }
 
     fun baseUrl(): String =
         runCatching { HhfpsClientConfig.matchmakerUrl.get() }.getOrDefault("http://localhost:8081").trimEnd('/')
@@ -86,6 +106,29 @@ object MatchmakerClient {
             if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
         }
 
+    private fun partyGet(path: String) {
+        val req = HttpRequest.newBuilder(URI.create(baseUrl() + path))
+            .timeout(Duration.ofMillis(2500))
+            .GET()
+            .build()
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .thenAccept { resp ->
+                runCatching {
+                    val json = JsonParser.parseString(resp.body()).asJsonObject
+                    partyCode = json.get("code")?.asString ?: ""
+                    partySize = json.get("size")?.asInt ?: 0
+                    val err = json.get("error")?.asString
+                    if (!err.isNullOrBlank()) message = "组队失败：$err"
+                    else if (partyCode.isNotBlank()) message = "队伍 $partyCode（$partySize 人）"
+                    LOGGER.info("party status: code={} size={} err={}", partyCode, partySize, err)
+                }
+            }
+            .exceptionally {
+                message = "组队服务不可用（服务器未启动）"
+                null
+            }
+    }
+
     private fun post(path: String, body: String) {
         if (busy) return
         busy = true
@@ -117,6 +160,8 @@ object MatchmakerClient {
             queueSize = json.get("queueSize")?.asInt ?: 0
             map = json.get("map")?.asString ?: ""
             maps = json.get("maps")?.asString ?: ""
+            partyCode = json.get("partyCode")?.asString ?: ""
+            partySize = json.get("partySize")?.asInt ?: 0
             message = json.get("message")?.asString ?: ""
             LOGGER.info("matchmaker status: {} queue={} map={}", phase, queueSize, map)
         }.onFailure { LOGGER.warn("matchmaker bad response: {}", body.take(160)) }

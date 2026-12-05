@@ -44,6 +44,18 @@ object ClientState {
 
     fun knownGunIds(): List<String> = knownGuns.split('\n').filter { it.isNotBlank() }
 
+    /** Match-start banner (shown for a few seconds by the HUD layer). */
+    data class MatchBanner(val title: String, val subtitle: String, val untilMillis: Long)
+
+    @Volatile
+    var matchBanner: MatchBanner? = null
+
+    fun onMatchAssigned(mapName: String, mode: String, teamIndex: Int, teams: Int, teamSize: Int) {
+        val title = if (mapName.isBlank()) "对局开始" else mapName
+        val sub = "$mode · ${teams} 队 x $teamSize 人 · 你是队伍 ${teamIndex + 1}"
+        matchBanner = MatchBanner(title, sub, System.currentTimeMillis() + 5_000L)
+    }
+
     /** Short notice shown on the main menu after leaving / losing a server connection. */
     @Volatile
     var lastNotice: String? = null

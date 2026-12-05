@@ -37,7 +37,12 @@
 - ✅ **对局内 HUD**：`MatchHudPayload`（服务端权威，~1/s + 每次比分变化）→ 顶部记分板
   （N 队色条 + 大比分 + 倒计时 + 目标分，己方队伍橙色高亮）＋右上击杀信息（`KillFeedPayload`，
   6s 淡出）＋左下个人 K/D/在场人数；对局结束/断线自动收起（`MatchHudPayload.idle()`）。
-- ⏳ `PartyService`、`MatchAssignedPayload`、bot；
+- ✅ **组队 PartyService**（服务端内置，跑在匹配服务里）：`/hhfps/party?action=create|join|leave|status`，
+  4 位邀请码；队长入队自动把全队带进队列、**整队分配到同一地图/维度且同一队伍**
+  （`PendingAssignment.teamsByName`）；status 顺带返回 `partyCode/partySize/partyMembers`。
+  主菜单「创建队伍 / 加入队伍(剪贴板邀请码) / 复制邀请码 / 离开队伍」。实测 alice+bob 一队 → 同一 match_1。
+- ✅ `MatchAssignedPayload`：开局横幅（地图名 + 模式 + 队伍 x 人数 + 你的队伍），5s 淡出。
+- ⏳ bot 填充（`BotManager`：假玩家实体 + 简化 AI）、中途加入/观战/掉线宽限；
 - `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
 - 中途加入/观战/掉线 2 分钟宽限。
 

@@ -27,9 +27,31 @@ object MatchHudLayer {
         event.registerAboveAll(HhfpsConstants.id("match_hud"), LayeredDraw.Layer { g, _ -> render(g) })
     }
 
+    /** Match-start banner: fades out over its last second. */
+    private fun renderBanner(g: GuiGraphics, mc: Minecraft) {
+        val banner = ClientState.matchBanner ?: return
+        val now = System.currentTimeMillis()
+        val left = banner.untilMillis - now
+        if (left <= 0) {
+            ClientState.matchBanner = null
+            return
+        }
+        val alpha = (left.coerceAtMost(1000L) / 1000f * 255).toInt().coerceIn(0, 255)
+        val font = mc.font
+        val w = g.guiWidth()
+        val y = g.guiHeight() / 3
+        g.fill(0, y - 14, w, y + 36, (alpha * 0x8C / 255) shl 24)
+        g.fill(0, y - 14, w, y - 12, (alpha shl 24) or 0xFF7A1A)
+        val tw = font.width(banner.title)
+        g.drawString(font, banner.title, (w - tw) / 2, y - 4, (alpha shl 24) or 0xFFFFFF, true)
+        val sw = font.width(banner.subtitle)
+        g.drawString(font, banner.subtitle, (w - sw) / 2, y + 14, (alpha shl 24) or 0x9AA3AE, true)
+    }
+
     private fun render(g: GuiGraphics) {
         val mc = Minecraft.getInstance()
         if (mc.options.hideGui) return
+        renderBanner(g, mc)
         val hud = ClientState.matchHud ?: return
         if (!hud.running) return
         val font = mc.font

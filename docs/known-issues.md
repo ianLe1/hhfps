@@ -245,3 +245,19 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   - `HHFPS_DEBUG_OVERLAY=1`：主菜单画“期望模型包围盒”绿框 + 红色参考方块；
   - `HHFPS_AUTOMATCH=1`：进主菜单 3s 自动入队（配合匹配服务可无人值守跑完 入队→连接→开局）；
   - `HHFPS_FAKE_FEED=1`（服务端）：对局中每 5s 发一条假击杀信息，用于验证 kill feed 管线。
+
+## 2026-12-05 配装 + 组队落地要点
+
+- **TaCZ 只能用 compileOnly**：`libs/tacz-*.jar` 以 `compileOnly` 参与编译，运行期靠玩家安装；
+  TACZ 类型全部隔离在 `TaczImpl`（`ModList.isLoaded("tacz")` 为 false 时绝不加载该类），
+  否则没装 TACZ 的服务器会 `NoClassDefFoundError`。
+- 枪/配件 id 必须走 `TimelessAPI.getCommonGunIndex / getCommonAttachmentIndex` 校验（实测默认包 70 把枪），
+  未知 id 用 `LoadoutService.sanitize()` 丢弃并回报玩家，不要直接 `GunItemBuilder.build()`。
+- 发枪时机：`MatchInstance.teleportToTeamSpawn()` 里 `inventory.clearContent()` 之后立刻 `giveLoadout()`；
+  中途改配装要在 `handleSetCode` 里检测 `MatchManager.instanceOf(player) != null` 再补发。
+- 组队是**连接前**的概念，所以放在匹配服务（HTTP）里，而不是游戏内：一个 `party` 里的成员
+  只要有人在队列就整队入队；`PendingAssignment.teamsByName` 保证同队。
+- 无人值守验证（curl 即可，不需要第二个客户端）：
+  `curl "http://127.0.0.1:8081/hhfps/party?action=create&name=alice"` → 拿 code →
+  `.../party?action=join&name=bob&code=CODE` → `POST .../hhfps/queue {"name":"alice"}` →
+  `GET .../hhfps/status?name=bob` 应变成 ASSIGNED 且与 alice 同一 map。

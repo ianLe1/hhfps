@@ -89,11 +89,12 @@ object MatchManager {
             playerMatch[player.uuid] = existing
             existing.teleportToTeamSpawn(player)
             PacketDistributor.sendToPlayer(player, HhfpsPackets.MatchStatePayload(1))
+            existing.sendAssigned(player)
             player.sendSystemMessage(Component.literal("已加入进行中的对局：${existing.metadata.id}"))
             return true
         }
         val instance = MatchInstance(pa.map, pa.dimension, rules())
-        instance.addPlayer(player, 0)
+        instance.addPlayer(player, com.hhfps.common.match.MatchmakerService.teamFor(pa, playerName, rules().teams))
         playerMatch[player.uuid] = instance
         try {
             instance.begin(level)
@@ -106,6 +107,7 @@ object MatchManager {
         matches += instance
         pa.instance = instance
         PacketDistributor.sendToPlayer(player, HhfpsPackets.MatchStatePayload(1))
+        instance.sendAssigned(player)
         broadcastQueueStatus()
         LOGGER.info("pending match started: map={} dim={} player={}", pa.map.id, pa.dimension.location(), playerName)
         return true

@@ -93,6 +93,16 @@ object HhfpsPackets {
         )
 
         registrar.playToClient(
+            MatchAssignedPayload.TYPE,
+            MatchAssignedPayload.STREAM_CODEC,
+            object : IPayloadHandler<MatchAssignedPayload> {
+                override fun handle(payload: MatchAssignedPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork { com.hhfps.client.ClientState.onMatchAssigned(payload.mapName, payload.mode, payload.teamIndex, payload.teams, payload.teamSize) }
+                }
+            },
+        )
+
+        registrar.playToClient(
             MatchHudPayload.TYPE,
             MatchHudPayload.STREAM_CODEC,
             object : IPayloadHandler<MatchHudPayload> {
@@ -224,6 +234,31 @@ object HhfpsPackets {
 
             /** Payload that tells the client to hide the HUD (match finished / left). */
             fun idle(): MatchHudPayload = MatchHudPayload(false, 0, 0, IntArray(0), -1, 0, 0, 0)
+        }
+    }
+
+    /** S2C: "you are in a match" banner data (map / mode / your team), pushed when joining. */
+    class MatchAssignedPayload(
+        val mapName: String,
+        val mode: String,
+        val teamIndex: Int,
+        val teams: Int,
+        val teamSize: Int,
+    ) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<MatchAssignedPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<MatchAssignedPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("match_assigned"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, MatchAssignedPayload> = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, MatchAssignedPayload::mapName,
+                ByteBufCodecs.STRING_UTF8, MatchAssignedPayload::mode,
+                ByteBufCodecs.VAR_INT, MatchAssignedPayload::teamIndex,
+                ByteBufCodecs.VAR_INT, MatchAssignedPayload::teams,
+                ByteBufCodecs.VAR_INT, MatchAssignedPayload::teamSize,
+                ::MatchAssignedPayload,
+            )
         }
     }
 

@@ -34,11 +34,20 @@ object MatchmakerService {
 
     class PendingAssignment internal constructor(
         internal val names: MutableSet<String> = mutableSetOf(),
+        internal val teamsByName: MutableMap<String, Int> = mutableMapOf(),
         val map: MapMetadata,
         val dimension: ResourceKey<Level>,
         internal var instance: MatchInstance? = null,
         internal var createdAt: Long = 0,
     )
+
+    /** A pre-connection party: everyone in it is queued and matched together, on the same team. */
+    class Party(val code: String, var leader: String) {
+        val members: MutableSet<String> = LinkedHashSet()
+    }
+
+    private val parties = HashMap<String, Party>()
+    private val partyOf = HashMap<String, String>()
 
     private val queue = LinkedHashMap<String, QueueEntry>()
     private val pendingByName = HashMap<String, PendingAssignment>()
@@ -60,6 +69,7 @@ object MatchmakerService {
             http = HttpServer.create(InetSocketAddress(host, port), 16).apply {
                 createContext("/hhfps/queue") { ex -> handleQueue(ex) }
                 createContext("/hhfps/status") { ex -> handleStatus(ex) }
+                createContext("/hhfps/party") { ex -> handleParty(ex) }
                 createContext("/hhfps/health") { ex -> respond(ex, 200, mapOf("ok" to true, "queue" to queueSize())) }
                 executor = Executors.newCachedThreadPool()
                 start()
@@ -80,6 +90,9 @@ object MatchmakerService {
         }
     }
 
+    fun teamFor(pa: PendingAssignment, name: String, teamCount: Int): Int =
+        pa.teamsByName[name.lowercase()]?.mod(teamCount) ?: 0
+
     fun pendingCount(): Int = synchronized(lock) { pendingByName.values.toSet().count { it.instance == null } }
 
     // ---- tick: assign + expire ----
@@ -95,10 +108,24 @@ object MatchmakerService {
         if (queueSize() < min) return
         if (!MatchManager.hasCapacity()) return
 
+        val rules = MatchManager.matchRules()
         val chosen: List<QueueEntry> = synchronized(lock) {
-            queue.values.take(MatchManager.matchRules().totalPlayers)
+            val picked = LinkedHashMap<String, QueueEntry>()
+            for (entry in queue.values) {
+                if (picked.size >= rules.totalPlayers) break
+                val code = partyOf[entry.name]
+                if (code != null) {
+                    val party = parties[code] ?: continue
+                    // a party only queues as a whole: skip it until every member asked for a match
+                    if (!party.members.all { queue.containsKey(it) }) continue
+                    party.members.forEach { member -> queue[member]?.let { picked[member] = it } }
+                } else {
+                    picked[entry.name] = entry
+                }
+            }
+            picked.values.take(rules.totalPlayers)
         }
-        if (chosen.size < min) return
+        if (chosen.isEmpty() || chosen.size < min) return
 
         val preferred = HashMap<String, Int>()
         chosen.forEach { if (it.preferredMap.isNotBlank()) preferred[it.preferredMap] = (preferred[it.preferredMap] ?: 0) + 1 }
@@ -111,6 +138,21 @@ object MatchmakerService {
 
         val pending = PendingAssignment(map = map, dimension = dim, createdAt = srv.tickCount.toLong())
         pending.names.addAll(chosen.map { it.name })
+        // team assignment: each party occupies one team together, solo players fill the rest
+        synchronized(lock) {
+            val usedTeams = HashMap<String, Int>()
+            var nextTeam = 0
+            val seenParties = HashSet<String>()
+            for (entry in chosen) {
+                val code = partyOf[entry.name]
+                if (code != null && seenParties.add(code)) {
+                    usedTeams[code] = nextTeam % rules.teams
+                    nextTeam++
+                }
+                val team = if (code != null) usedTeams[code] ?: 0 else (nextTeam++ % rules.teams)
+                pending.teamsByName[entry.name] = team
+            }
+        }
         synchronized(lock) {
             chosen.forEach { queue.remove(it.name); pendingByName[it.name] = pending }
         }
@@ -168,8 +210,13 @@ object MatchmakerService {
             }
             val preferred = json.get("preferredMap")?.asString ?: ""
             synchronized(lock) {
-                if (pendingByName.containsKey(name)) { /* already assigned */ } else if (!queue.containsKey(name)) {
-                    queue[name] = QueueEntry(name, preferred, ex.hashCode().toLong())
+                val namesToQueue = LinkedHashSet<String>()
+                namesToQueue += name
+                partyOf[name]?.let { code -> parties[code]?.members?.let { namesToQueue.addAll(it) } }
+                for (n in namesToQueue) {
+                    if (!pendingByName.containsKey(n) && !queue.containsKey(n)) {
+                        queue[n] = QueueEntry(n, preferred, System.nanoTime())
+                    }
                 }
             }
             LOGGER.info("matchmaker queue join: {} (preferred={})", name, preferred)
@@ -180,6 +227,90 @@ object MatchmakerService {
         } finally {
             ex.close()
         }
+    }
+
+    private fun handleParty(ex: HttpExchange) {
+        try {
+            val query = ex.requestURI.query ?: ""
+            fun param(key: String): String = query.split('&')
+                .firstOrNull { it.startsWith("$key=") }
+                ?.substringAfter("=")
+                ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
+                ?.trim() ?: ""
+            val name = param("name").lowercase()
+            val action = param("action").ifBlank { "status" }
+            if (name.isEmpty()) {
+                respond(ex, 400, mapOf("error" to "name required"))
+                return
+            }
+            when (action) {
+                "create" -> {
+                    synchronized(lock) {
+                        partyOf[name]?.let { parties[it]?.let { old -> old.members.forEach { m -> partyOf.remove(m) }; parties.remove(it) } }
+                        val code = generatePartyCode()
+                        val party = Party(code, name)
+                        party.members += name
+                        parties[code] = party
+                        partyOf[name] = code
+                        LOGGER.info("party created: {} by {}", code, name)
+                    }
+                }
+                "join" -> {
+                    val code = param("code").uppercase()
+                    synchronized(lock) {
+                        val party = parties[code]
+                        if (party == null) {
+                            respond(ex, 404, mapOf("error" to "party not found"))
+                            return
+                        }
+                        party.members += name
+                        partyOf[name] = code
+                        LOGGER.info("party join: {} -> {} (size {})", name, code, party.members.size)
+                    }
+                }
+                "leave" -> {
+                    synchronized(lock) {
+                        val code = partyOf.remove(name)
+                        if (code != null) {
+                            val party = parties[code]
+                            party?.members?.remove(name)
+                            if (party != null && (party.members.isEmpty() || party.leader == name)) {
+                                party.members.forEach { partyOf.remove(it) }
+                                parties.remove(code)
+                            }
+                        }
+                    }
+                }
+            }
+            respond(ex, 200, partyJson(name))
+        } catch (t: Throwable) {
+            LOGGER.error("party handler error: {}", t.message)
+            runCatching { respond(ex, 500, mapOf("error" to (t.message ?: "error"))) }
+        } finally {
+            ex.close()
+        }
+    }
+
+    private fun generatePartyCode(): String {
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        var code: String
+        do {
+            code = (1..4).map { chars.random() }.joinToString("")
+        } while (parties.containsKey(code))
+        return code
+    }
+
+    private fun partyJson(name: String): Map<String, Any?> = synchronized(lock) {
+        val code = partyOf[name]
+        val party = code?.let { parties[it] }
+        mapOf(
+            "ok" to true,
+            "inParty" to (party != null),
+            "code" to (party?.code ?: ""),
+            "leader" to (party?.leader ?: ""),
+            "members" to (party?.members?.toList() ?: emptyList<String>()),
+            "size" to (party?.members?.size ?: 0),
+        )
     }
 
     private fun handleStatus(ex: HttpExchange) {
@@ -197,6 +328,15 @@ object MatchmakerService {
 
     private fun leave(name: String) {
         synchronized(lock) {
+            val code = partyOf[name]
+            if (code != null) {
+                val party = parties[code]
+                if (party != null && party.leader == name) {
+                    // leader leaving dissolves the party (members stay queued as solo players)
+                    party.members.forEach { partyOf.remove(it) }
+                    parties.remove(code)
+                }
+            }
             queue.remove(name)
             val pa = pendingByName[name]
             if (pa != null && pa.instance == null) {
@@ -216,7 +356,8 @@ object MatchmakerService {
     private fun statusJson(name: String): Map<String, Any?> = synchronized(lock) {
         val maps = mapPoolString()
         val pa = pendingByName[name]
-        when {
+        val party = partyOf[name]?.let { parties[it] }
+        val base: Map<String, Any?> = when {
             pa != null -> mapOf(
                 "phase" to "ASSIGNED",
                 "queueSize" to queue.size,
@@ -239,6 +380,13 @@ object MatchmakerService {
                 "message" to "未匹配",
             )
         }
+        // party info rides along so the menu can render the lobby without extra calls
+        base + mapOf(
+            "partyCode" to (party?.code ?: ""),
+            "partySize" to (party?.members?.size ?: 0),
+            "partyLeader" to (party?.leader ?: ""),
+            "partyMembers" to (party?.members?.toList() ?: emptyList<String>()),
+        )
     }
 
     private fun respond(ex: HttpExchange, code: Int, body: Map<String, Any?>) {

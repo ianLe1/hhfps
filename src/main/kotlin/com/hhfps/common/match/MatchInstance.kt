@@ -153,6 +153,19 @@ class MatchInstance(
         sendHud()
     }
 
+    /** Tell one player which map/mode/team they landed in (drives the client banner). */
+    fun sendAssigned(player: ServerPlayer) {
+        val team = teamOf(player)?.index ?: 0
+        val payload = com.hhfps.net.HhfpsPackets.MatchAssignedPayload(
+            mapName = metadata.displayName,
+            mode = "团队死斗 TDM",
+            teamIndex = team,
+            teams = teams.size,
+            teamSize = rules.teamSize,
+        )
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, payload)
+    }
+
     /** Authoritative scoreboard snapshot, one packet per participant (own-team highlight + own K/D). */
     private fun sendHud() {
         val server = level?.server ?: return
