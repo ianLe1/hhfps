@@ -90,9 +90,9 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             g.drawString(font, Loadout.slotDisplayName(s), r.x + 10, r.y + 7, if (active) UiKit.WHITE else 0xFFB9C0CA.toInt(), false)
             val spec = LoadoutController.loadout.gunOf(s)
             val name = if (s == Loadout.SLOT_SPECIAL) {
-                LoadoutController.loadout.special.ifBlank { "未选择" }.substringAfter(':')
+                com.hhfps.core.SpecialEquipment.displayNameOf(LoadoutController.loadout.special)
             } else {
-                spec?.let { GunPresetStore.shortGunName(it.gunId) } ?: "未选择"
+                spec?.let { com.hhfps.common.loadout.LoadoutItems.displayName(it.gunId) } ?: "未选择"
             }
             g.drawString(font, name, r.x + 10, r.y + 22, if (active) UiKit.ORANGE else 0xFF8C949E.toInt(), false)
             spec?.let { sp ->
@@ -109,7 +109,15 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         val all: List<String> = if (specialSlot) {
             com.hhfps.core.SpecialEquipment.POOL.map { it.id }
         } else {
-            guns().filter { com.hhfps.core.GunSlots.slotAccepts(slot, com.hhfps.common.loadout.TaczBridge.gunType(it)) }
+            val tacz = guns().filter {
+                com.hhfps.core.GunSlots.acceptsItem(slot, it, com.hhfps.common.loadout.TaczBridge.gunType(it))
+            }
+            val extras = when (slot) {
+                Loadout.SLOT_SECONDARY -> com.hhfps.core.GunSlots.MELEE_ITEMS
+                Loadout.SLOT_TACTICAL -> com.hhfps.core.GunSlots.THROWABLE_ITEMS
+                else -> emptyList()
+            }.filter { com.hhfps.common.loadout.LoadoutItems.isRegistered(it) }
+            tacz + extras
         }
         g.fill(midX, listTop - 8, midX + midW, listTop, 0x00000000)
         UiKit.smallLabel(
@@ -139,7 +147,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                 UiKit.smallLabel(g, font, item?.description ?: "", r.x + 10, r.y + 11, UiKit.FAINT)
                 UiKit.smallLabel(g, font, "第 ${item?.batch ?: "-"} 批", r.right() - 44, r.y + 6, UiKit.DIM)
             } else {
-                g.drawString(font, GunPresetStore.shortGunName(gunId), r.x + 10, r.y + 5,
+                g.drawString(font, com.hhfps.common.loadout.LoadoutItems.displayName(gunId), r.x + 10, r.y + 5,
                     if (equippedHere) UiKit.WHITE else 0xFFDDE2EA.toInt(), false)
             }
             if (equippedElsewhere) UiKit.smallLabel(g, font, "已装在其它槽", r.right() - 74, r.y + 6, UiKit.FAINT)

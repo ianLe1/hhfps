@@ -31,12 +31,22 @@ object LoadoutService {
         val missingGuns = mutableListOf<String>()
         fun clean(spec: GunSpec?, slot: String): GunSpec? {
             if (spec == null) return null
-            if (!TaczBridge.isGun(spec.gunId)) {
-                droppedGuns++
-                missingGuns += spec.gunId
-                return null
+            val isGun = TaczBridge.isGun(spec.gunId)
+            if (!isGun) {
+                // 绿葡萄/lrtactical items (or vanilla items) are allowed as long as they exist
+                if (!LoadoutItems.isRegistered(spec.gunId)) {
+                    droppedGuns++
+                    missingGuns += spec.gunId
+                    return null
+                }
+                if (!com.hhfps.core.GunSlots.acceptsItem(slot, spec.gunId, null)) {
+                    droppedGuns++
+                    missingGuns += "${spec.gunId}（不适合${Loadout.slotDisplayName(slot)}）"
+                    return null
+                }
+                return spec.copy(attachments = emptyMap())
             }
-            if (!com.hhfps.core.GunSlots.slotAccepts(slot, TaczBridge.gunType(spec.gunId))) {
+            if (!com.hhfps.core.GunSlots.acceptsItem(slot, spec.gunId, TaczBridge.gunType(spec.gunId))) {
                 droppedGuns++
                 missingGuns += "${spec.gunId}（不适合${Loadout.slotDisplayName(slot)}）"
                 return null
@@ -75,8 +85,7 @@ object LoadoutService {
         val virtual = virtualAmmoEnabled() && TaczBridge.available
         fun putGun(index: Int, spec: GunSpec?) {
             if (spec == null) return
-            val stack = TaczBridge.buildGun(spec) ?: return
-            if (virtual) TaczBridge.setVirtualAmmo(stack, virtualAmmoAmount())
+            val stack = LoadoutItems.build(spec, virtual, virtualAmmoAmount()) ?: return
             inv.setItem(index, stack)
             given++
         }

@@ -17,6 +17,37 @@ object GunSlots {
     /** Tactical slot: heavy weapons and throwables. */
     val TACTICAL_TYPES: Set<String> = setOf("rpg", "throwable", "grenade", "heavy")
 
+    /** 绿葡萄 (lrtactical) throwables: they live in the tactical slot. */
+    val THROWABLE_ITEMS: List<String> = listOf(
+        "lrtactical:m67",
+        "lrtactical:rgn",
+        "lrtactical:smoke_grenade",
+        "lrtactical:flash_grenade",
+        "lrtactical:molotov",
+        "lrtactical:c4",
+    )
+
+    /** 绿葡萄 melee weapons: they live in the secondary slot next to pistols. */
+    val MELEE_ITEMS: List<String> = listOf(
+        "lrtactical:karambit",
+        "lrtactical:dagger",
+        "lrtactical:baseball_bat",
+    )
+
+    fun isThrowableItem(id: String): Boolean = id in THROWABLE_ITEMS
+
+    fun isMeleeItem(id: String): Boolean = id in MELEE_ITEMS
+
+    /** Full acceptance test for an item id in a slot (covers both TaCZ guns and 绿葡萄 items). */
+    fun acceptsItem(slot: String, itemId: String, gunType: String?): Boolean = when (slot) {
+        Loadout.SLOT_SPECIAL -> false
+        Loadout.SLOT_SECONDARY -> isMeleeItem(itemId) || (gunType?.lowercase() in SECONDARY_TYPES)
+        Loadout.SLOT_TACTICAL -> isThrowableItem(itemId) || (gunType?.lowercase() in TACTICAL_TYPES)
+        Loadout.SLOT_PRIMARY -> !isMeleeItem(itemId) && !isThrowableItem(itemId) &&
+            (gunType.isNullOrBlank() || gunType.lowercase() in PRIMARY_TYPES)
+        else -> true
+    }
+
     fun typesFor(slot: String): Set<String> = when (slot) {
         Loadout.SLOT_PRIMARY -> PRIMARY_TYPES
         Loadout.SLOT_SECONDARY -> SECONDARY_TYPES

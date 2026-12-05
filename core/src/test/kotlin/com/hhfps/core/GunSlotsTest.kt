@@ -30,6 +30,18 @@ class GunSlotsTest {
     }
 
     @Test
+    fun greenGrapeItemsGoToTheirSlots() {
+        assertTrue(GunSlots.acceptsItem(Loadout.SLOT_TACTICAL, "lrtactical:m67", null))
+        assertTrue(GunSlots.acceptsItem(Loadout.SLOT_TACTICAL, "lrtactical:flash_grenade", null))
+        assertTrue(GunSlots.acceptsItem(Loadout.SLOT_SECONDARY, "lrtactical:karambit", null))
+        assertFalse(GunSlots.acceptsItem(Loadout.SLOT_PRIMARY, "lrtactical:m67", null))
+        assertFalse(GunSlots.acceptsItem(Loadout.SLOT_PRIMARY, "lrtactical:dagger", null))
+        assertFalse(GunSlots.acceptsItem(Loadout.SLOT_SECONDARY, "lrtactical:m67", null))
+        assertTrue(GunSlots.acceptsItem(Loadout.SLOT_PRIMARY, "tacz:hk416d", "rifle"))
+        assertFalse(GunSlots.acceptsItem(Loadout.SLOT_TACTICAL, "tacz:hk416d", "rifle"))
+    }
+
+    @Test
     fun unknownTypeOnlyInPrimary() {
         assertTrue(GunSlots.slotAccepts(Loadout.SLOT_PRIMARY, null))
         assertFalse(GunSlots.slotAccepts(Loadout.SLOT_SECONDARY, null))

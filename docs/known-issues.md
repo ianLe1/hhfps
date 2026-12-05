@@ -283,3 +283,14 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 - 槽位语义（用户口径）：主武器=长枪、副武器=手枪/近战、战术装备=重武器/投掷物、特殊装备=11 件池。
   用 TaCZ gun index 的 `type` 字段（rifle/smg/dmr/sniper/shotgun/mg、pistol、rpg…）在
   `core/GunSlots.kt` 里统一过滤，服务端再按同一规则校验（`sanitize`）。
+
+## 2026-12-05 绿葡萄（lrtactical）物品结构
+
+- 投掷物**不是**独立物品：注册的是 `lrtactical:throwable`，具体型号放在
+  `minecraft:custom_data` 的 `ThrowableId` 里（`lrtactical:m67` 等）；近战同理：
+  `lrtactical:melee` + `MeleeWeaponId`。直接 `BuiltInRegistries.ITEM.containsKey("lrtactical:m67")`
+  会是 **false**，必须按“基础物品 + 变体 id”构造（照抄它 `data/lrtactical/recipe/*` 的 result 写法）。
+- 可用型号来自附属包索引：`data/lrtactical/index/throwable/*.json`（m67/rgn/smoke_grenade/
+  flash_grenade/molotov/c4）与 `index/melee/*.json`（karambit/dagger/baseball_bat）；另有
+  consumable（药品/血包）未接入配装，留给后续。
+- 显示名直接 `ItemStack.getHoverName()` 就能拿到中文（lang 已本地化），不需要自己维护名字表。

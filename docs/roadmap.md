@@ -83,6 +83,12 @@
   `hhfps:range` 一次性建成靶场（石制甲板、3 条 12/24/36 格靶道、靶块+白色混凝土+萤石照明、
   弹药桶装饰）；进入后按配装发枪、**每 2 秒自动补弹药/回血**、掉下去自动拉回射击线，
   `/hhfps range leave` 回大厅。靶场不参与任何对局状态。
+- ✅ **绿葡萄（lrtactical）接入槽位**：副武器槽追加近战（爪刀/匕首/棒球棍），战术装备槽追加
+  投掷物（M67 / RGN / 烟雾弹 / 闪光弹 / 燃烧瓶 / C4，×4 发放）；TACZ 重武器（RPG7、M320）同槽。
+  道具构造方式与它自己的铁匠台配方一致：`lrtactical:throwable` + `custom_data{ThrowableId}`、
+  `lrtactical:melee` + `custom_data{MeleeWeaponId}`（`LoadoutItems.buildGreenGrape`）。
+  槽位规则集中在 `core/GunSlots.kt`（`acceptsItem` 同时覆盖 TaCZ 与绿葡萄），服务端 sanitize 同规则；
+  实测进靶场拿到 3 件：`hk416d` + `lrtactical:karambit` + `lrtactical:m67`。
 - ⏳ 改枪台可视化 GUI（拖拽配件到枪上）、枪械等级与解锁、`ChangeGunPropertyEvent` 钩子。
 
 验收：✅ 改枪码生成→服务端校验→保存→进对局拿到同一套枪（已实测）。
