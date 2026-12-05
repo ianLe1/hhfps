@@ -37,6 +37,10 @@ neoForge {
             if (!selftest.isNullOrEmpty()) {
                 systemProperty("hhfps.devtools.selftest", selftest)
             }
+            val selftestMap = System.getenv("HHFPS_SELFTEST_MAP")
+            if (!selftestMap.isNullOrEmpty()) {
+                systemProperty("hhfps.devtools.selftestmap", selftestMap)
+            }
         }
     }
 

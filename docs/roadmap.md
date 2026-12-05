@@ -15,14 +15,15 @@
 
 ## P1 匹配 + 对局主循环（最大风险区，优先）
 
-### P1a 核心（无 GUI）
-- `datapack/` 注册 `hhfps:match_1..match_8` 空维度（superflat void，固定白天，`doDaylightCycle=false`）；
-- `MapCatalog` 扫描 `config/hhfps/maps/*.json`（校验见 schemas §1）；
-- `StructureTemplateLoader` 读任意 NBT → `StructureTemplate`（自实现解析，不经 datapack 数据源）；
-- `StructurePlacer` + `JigsawAssembler`（确定性拼图连接）；
-- `MatchInstance` 状态机 + `MatchManager`（tick 驱动）+ `MatchWorldProtection`（bounds、禁放置、破坏白名单、实体清理）；
-- `QueueService`（最小版：命令入队 `hhfps queue join`）、`MatchServerAllocator`（A 实现）；
-- TDM 规则：击杀/重生计时/胜负判定/黑屏过场/传送进出。
+### P1a 核心（无 GUI）——✅ 已完成（2026-12-05）
+- ✅ datapack 注册 8 个空维度 `hhfps:match_1..8`（void superflat、固定白天）；
+- ✅ `MapCatalog` 扫描 `config/hhfps/maps/*.json`（含 `pieces` 元数据）；
+- ✅ 结构模板加载：datapack `structure/` 或 `config/hhfps/nbt/<path>.nbt`（`StructureSupport`，原版 `readStructure`）；
+- ✅ 多 piece 放置 + Rotation/Mirror（`MatchWorldPlacer`）+ 重放复位 + 非玩家实体清理；
+- ✅ `MatchInstance` 状态机 + `MatchManager`（tick 驱动）+ 边界回传 + 破坏/爆炸保护；
+- ✅ 命令队列 `/hhfps queue join|leave|status|reload|debug start|debug startmap|debug genmap|end`；
+- ✅ 无头自检（`HHFPS_SELFTEST=true`，可选 `HHFPS_SELFTEST_MAP=hhfps:xxx` 先自动生成结构地图再对局）；
+- ⏳ 拼图方块**连接校验**（jigsawLink）与房间自动拼接：metadata 已支持，校验逻辑留到 P1b/P2。
 
 验收：命令可开一场 5v5v5，结构正确落位，出界被传回，对局结束整图复位重启无残留。
 

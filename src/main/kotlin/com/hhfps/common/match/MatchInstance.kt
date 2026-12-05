@@ -1,6 +1,7 @@
 package com.hhfps.common.match
 
 import com.hhfps.common.map.DemoArena
+import com.hhfps.common.map.MatchWorldPlacer
 import com.hhfps.common.map.MapMetadata
 import com.hhfps.core.MatchRules
 import net.minecraft.network.chat.Component
@@ -31,6 +32,7 @@ class MatchInstance(
         private set
 
     private val playerTeams: MutableMap<UUID, MatchTeam> = mutableMapOf()
+    private var appliedPieces: List<MatchWorldPlacer.PlacedPiece> = emptyList()
 
     val allPlayers: List<UUID> get() = playerTeams.keys.toList()
 
@@ -52,9 +54,7 @@ class MatchInstance(
     fun begin(serverLevel: ServerLevel) {
         level = serverLevel
         state = MatchState.PREPARING
-        if (metadata.builtin) {
-            DemoArena.build(serverLevel)
-        }
+        appliedPieces = MatchWorldPlacer.place(serverLevel, metadata)
         val server = serverLevel.server
         for (uuid in allPlayers) {
             server.playerList.getPlayer(uuid)?.let { teleportToTeamSpawn(it) }
@@ -104,7 +104,12 @@ class MatchInstance(
         broadcast(Component.literal(text))
 
         level?.let { lvl ->
-            if (metadata.builtin) DemoArena.clear(lvl)
+            if (metadata.builtin) {
+                DemoArena.clear(lvl)
+                MatchWorldPlacer.cleanupEntities(lvl)
+            } else {
+                MatchWorldPlacer.restore(lvl, appliedPieces)
+            }
             val server = lvl.server
             val ow = server.overworld()
             val spawn = ow.sharedSpawnPos

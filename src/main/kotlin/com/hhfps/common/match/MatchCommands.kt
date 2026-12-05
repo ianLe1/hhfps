@@ -60,6 +60,13 @@ object MatchCommands {
                             Commands.argument("map", StringArgumentType.greedyString())
                                 .executes { ctx -> debugStart(ctx.source, StringArgumentType.getString(ctx, "map"), null) },
                         ),
+                )
+                .then(
+                    Commands.literal("genmap")
+                        .then(
+                            Commands.argument("map", StringArgumentType.greedyString())
+                                .executes { ctx -> genMap(ctx.source, StringArgumentType.getString(ctx, "map")) },
+                        ),
                 ),
         )
 
@@ -103,6 +110,15 @@ object MatchCommands {
         val server = source.server
         val ok = MatchManager.debugStart(server, mapId, seconds, source.player)
         return if (ok) ok(source, "调试对局已开始") else fail(source, "无法开始调试对局（检查地图与维度池）")
+    }
+
+    private fun genMap(source: CommandSourceStack, mapId: String): Int {
+        return runCatching {
+            com.hhfps.common.map.DebugMapGenerator.generate(source.level, mapId, "Generated $mapId")
+        }.fold(
+            onSuccess = { ok(source, "已生成结构地图 $mapId（config/hhfps/nbt + maps）") },
+            onFailure = { e -> fail(source, "生成失败：${e.message}") },
+        )
     }
 
     private fun endAll(source: CommandSourceStack): Int {
