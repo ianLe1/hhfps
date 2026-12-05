@@ -17,6 +17,16 @@ object MatchEvents {
     fun onServerStarting(event: ServerStartingEvent) {
         MatchManager.attach(event.server)
         MatchSelfTest.init()
+        // dev visibility: what the loadout catalog will offer per slot
+        runCatching {
+            val catalog = com.hhfps.common.loadout.LoadoutService.buildCatalog()
+            val counts = catalog.split('\n').filter { it.contains('|') }.groupingBy { it.substringBefore('|') }.eachCount()
+            com.hhfps.HhfpsMod.LOGGER.info(
+                "loadout catalog: primary={} secondary={} tactical={} special={} total={}",
+                counts["primary"] ?: 0, counts["secondary"] ?: 0, counts["tactical"] ?: 0,
+                counts["special"] ?: 0, counts.values.sum(),
+            )
+        }.onFailure { com.hhfps.HhfpsMod.LOGGER.warn("catalog build failed: {}", it.message) }
     }
 
     fun onServerStopping(event: ServerStoppingEvent) {

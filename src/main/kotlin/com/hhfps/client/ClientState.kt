@@ -54,6 +54,33 @@ object ClientState {
 
     fun attachmentsFor(gunId: String): List<Pair<String, String>>? = gunAttachments[gunId]
 
+    /** Server-classified catalog: "slot|id|display" lines (display = literal or `K:<langKey>`). */
+    @Volatile
+    var catalog: String = ""
+
+    fun onCatalog(entries: String) {
+        catalog = entries
+    }
+
+    /** Slot -> (itemId, displayName) list, resolved and cached. */
+    fun catalogFor(slot: String): List<Pair<String, String>> {
+        var src = catalog
+        if (src.isBlank()) {
+            src = com.hhfps.client.loadout.GunListCache.loadCatalog()
+            if (src.isNotBlank()) catalog = src
+        }
+        if (src.isBlank()) return emptyList()
+        return src.split('\n').mapNotNull { line ->
+            val parts = line.split('|', limit = 3)
+            if (parts.size < 3 || parts[0] != slot) return@mapNotNull null
+            val display = parts[2]
+            val name = if (display.startsWith("K:")) {
+                runCatching { net.minecraft.network.chat.Component.translatable(display.removePrefix("K:")).string }.getOrDefault(parts[1])
+            } else display
+            parts[1] to name
+        }
+    }
+
     fun knownGunIds(): List<String> {
         val live = knownGuns.split('\n').filter { it.isNotBlank() }
         if (live.isNotEmpty()) return live

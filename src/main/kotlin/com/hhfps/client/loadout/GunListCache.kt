@@ -16,6 +16,22 @@ object GunListCache {
         if (f.isFile) f.readText(Charsets.UTF_8).trim() else ""
     }.getOrDefault("")
 
+    private fun catalogFile(): File = File(Minecraft.getInstance().gameDirectory, "config/hhfps/catalog_cache.txt")
+
+    fun saveCatalog(entries: String) {
+        if (entries.isBlank()) return
+        runCatching {
+            val f = catalogFile()
+            f.parentFile?.mkdirs()
+            f.writeText(entries, Charsets.UTF_8)
+        }
+    }
+
+    fun loadCatalog(): String = runCatching {
+        val f = catalogFile()
+        if (f.isFile) f.readText(Charsets.UTF_8).trim() else ""
+    }.getOrDefault("")
+
     fun save(guns: String) {
         if (guns.isBlank()) return
         runCatching {

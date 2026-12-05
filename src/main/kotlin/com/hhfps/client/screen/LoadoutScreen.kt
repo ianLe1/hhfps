@@ -92,7 +92,10 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             val name = if (s == Loadout.SLOT_SPECIAL) {
                 com.hhfps.core.SpecialEquipment.displayNameOf(LoadoutController.loadout.special)
             } else {
-                spec?.let { com.hhfps.common.loadout.LoadoutItems.displayName(it.gunId) } ?: "未选择"
+                spec?.let { sp ->
+                    ClientState.catalogFor(s).firstOrNull { it.first == sp.gunId }?.second
+                        ?: com.hhfps.core.GunSlots.greenGrapeName(sp.gunId).ifBlank { GunPresetStore.shortGunName(sp.gunId) }
+                } ?: "未选择"
             }
             g.drawString(font, name, r.x + 10, r.y + 22, if (active) UiKit.ORANGE else 0xFF8C949E.toInt(), false)
             spec?.let { sp ->
@@ -106,19 +109,16 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         val listTop = top + 10
         val rows = 11
         val specialSlot = slot == Loadout.SLOT_SPECIAL
-        val all: List<String> = if (specialSlot) {
-            com.hhfps.core.SpecialEquipment.POOL.map { it.id }
+        val catalog = ClientState.catalogFor(slot)
+        // server catalog is authoritative (it knows TaCZ types + names); offline falls back to the cache
+        val entries: List<Pair<String, String>> = if (catalog.isNotEmpty()) {
+            catalog.filter { !specialSlot || com.hhfps.core.SpecialEquipment.isValid(it.first) }
+        } else if (specialSlot) {
+            com.hhfps.core.SpecialEquipment.POOL.map { it.id to it.displayName }
         } else {
-            val tacz = guns().filter {
-                com.hhfps.core.GunSlots.acceptsItem(slot, it, com.hhfps.common.loadout.TaczBridge.gunType(it))
-            }
-            val extras = when (slot) {
-                Loadout.SLOT_SECONDARY -> com.hhfps.core.GunSlots.MELEE_ITEMS
-                Loadout.SLOT_TACTICAL -> com.hhfps.core.GunSlots.THROWABLE_ITEMS
-                else -> emptyList()
-            }.filter { com.hhfps.common.loadout.LoadoutItems.isRegistered(it) }
-            tacz + extras
+            guns().map { it to GunPresetStore.shortGunName(it) }
         }
+        val all: List<String> = entries.map { it.first }
         g.fill(midX, listTop - 8, midX + midW, listTop, 0x00000000)
         UiKit.smallLabel(
             g, font,
@@ -140,14 +140,15 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             val hovered = r.contains(mouseX, mouseY)
             g.fill(r.x, r.y, r.right(), r.bottom(), if (equippedHere) 0x44FF7A1A else if (hovered) 0x22FFFFFF else 0x770C1016)
             if (equippedHere) g.fill(r.x, r.y, r.x + 3, r.bottom(), UiKit.ORANGE)
+            val display = entries.getOrNull(start + i)?.second ?: gunId
             if (specialSlot) {
                 val item = com.hhfps.core.SpecialEquipment.byId(gunId)
-                g.drawString(font, item?.displayName ?: gunId, r.x + 10, r.y + 2,
+                g.drawString(font, item?.displayName ?: display, r.x + 10, r.y + 2,
                     if (equippedHere) UiKit.WHITE else 0xFFDDE2EA.toInt(), false)
                 UiKit.smallLabel(g, font, item?.description ?: "", r.x + 10, r.y + 11, UiKit.FAINT)
                 UiKit.smallLabel(g, font, "第 ${item?.batch ?: "-"} 批", r.right() - 44, r.y + 6, UiKit.DIM)
             } else {
-                g.drawString(font, com.hhfps.common.loadout.LoadoutItems.displayName(gunId), r.x + 10, r.y + 5,
+                g.drawString(font, display, r.x + 10, r.y + 5,
                     if (equippedHere) UiKit.WHITE else 0xFFDDE2EA.toInt(), false)
             }
             if (equippedElsewhere) UiKit.smallLabel(g, font, "已装在其它槽", r.right() - 74, r.y + 6, UiKit.FAINT)
@@ -272,7 +273,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         val my = mouseY.toInt()
         if (button == 0) {
             if (btnBack.contains(mx, my)) {
-                Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+                back()
                 return true
             }
             if (btnCopy.contains(mx, my)) {
@@ -345,13 +346,25 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
 
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         if (keyCode == 256) {   // ESC
-            Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+            back()
             return true
         }
         return super.keyPressed(keyCode, scanCode, modifiers)
     }
 
     override fun onClose() {
-        Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+        back()
+    }
+
+    /** Return to the screen we came from, logging what we actually land on (blank-screen debugging). */
+    private fun back() {
+        val mc = Minecraft.getInstance()
+        val target = parent ?: HhfpsMainMenuScreen()
+        com.hhfps.HhfpsMod.LOGGER.info(
+            "loadout screen: back -> {} (parent={})",
+            target.javaClass.simpleName, parent?.javaClass?.simpleName,
+        )
+        mc.setScreen(target)
+        com.hhfps.HhfpsMod.LOGGER.info("loadout screen: after setScreen -> {}", Minecraft.getInstance().screen?.javaClass?.simpleName)
     }
 }

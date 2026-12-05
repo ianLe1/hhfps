@@ -10,6 +10,19 @@ import net.minecraft.world.item.ItemStack
  */
 internal object TaczImpl {
 
+    /** id + TaCZ type + lang key, straight from the gun index (server has the whole pack). */
+    fun gunCatalog(): List<Triple<String, String, String>> {
+        val out = mutableListOf<Triple<String, String, String>>()
+        for (entry in com.tacz.guns.api.TimelessAPI.getAllCommonGunIndex()) {
+            val id = entry.key.toString()
+            val pojo = entry.value.pojo
+            val type = pojo.type?.lowercase().orEmpty()
+            val nameKey = pojo.name ?: "tacz.gun.${entry.key.path}.name"
+            out += Triple(id, type, nameKey)
+        }
+        return out.sortedBy { it.first }
+    }
+
     fun gunIds(): List<String> =
         com.tacz.guns.api.TimelessAPI.getAllCommonGunIndex().map { it.key.toString() }.sorted()
 

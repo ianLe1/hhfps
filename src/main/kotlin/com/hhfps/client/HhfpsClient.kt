@@ -24,6 +24,8 @@ object HhfpsClient {
     private var autoLoadoutSent = false
     private var rangeRequested = false
     private var loadoutScreenOpened = false
+    private var loadoutOpenTicks = 0
+    private var loadoutAutoClosed = false
     private var autoLoadoutPendingAt = -1
     private var autoLoadoutSpec: String? = null
     private var hubCaptureTicks = 0
@@ -48,6 +50,16 @@ object HhfpsClient {
         val screen = mc.screen
         if (screen is com.hhfps.client.screen.LoadoutScreen) {
             if (System.getenv("HHFPS_CAPTURE") == "1" && !menuCaptured) captureMenu(mc)
+            val closeAfter = System.getenv("HHFPS_LOADOUT_CLOSE_AFTER")?.toIntOrNull()
+            if (closeAfter != null && !loadoutAutoClosed) {
+                loadoutOpenTicks++
+                if (loadoutOpenTicks > closeAfter * 20) {
+                    loadoutAutoClosed = true
+                    com.hhfps.HhfpsMod.LOGGER.info("dev: auto-closing loadout screen (simulating 返回)")
+                    mc.setScreen(com.hhfps.client.screen.HhfpsMainMenuScreen())
+                    com.hhfps.HhfpsMod.LOGGER.info("dev: screen is now {}", Minecraft.getInstance().screen?.javaClass?.simpleName)
+                }
+            }
             return
         }
         if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {

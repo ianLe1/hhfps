@@ -190,5 +190,42 @@ object LoadoutService {
 
     fun onLogin(player: ServerPlayer) {
         sync(player, ok = true, message = if (TaczBridge.available) "配装已同步" else "未检测到 TACZ")
+        sendCatalog(player)
+    }
+
+    /** Classified catalog so the client never has to guess slot categories or gun names. */
+    fun buildCatalog(): String {
+        val lines = mutableListOf<String>()
+        for ((id, type, nameKey) in TaczBridge.gunCatalog()) {
+            val slot = when {
+                com.hhfps.core.GunSlots.acceptsItem(Loadout.SLOT_SECONDARY, id, type) -> Loadout.SLOT_SECONDARY
+                com.hhfps.core.GunSlots.acceptsItem(Loadout.SLOT_TACTICAL, id, type) -> Loadout.SLOT_TACTICAL
+                type in com.hhfps.core.GunSlots.PRIMARY_TYPES || type.isBlank() -> Loadout.SLOT_PRIMARY
+                else -> continue
+            }
+            lines += "$slot|$id|K:$nameKey"
+        }
+        // 绿葡萄 gear (only the ones that actually exist in the current mod set)
+        for (id in com.hhfps.core.GunSlots.MELEE_ITEMS) {
+            if (LoadoutItems.isRegistered(id)) lines += "${Loadout.SLOT_SECONDARY}|$id|${com.hhfps.core.GunSlots.greenGrapeName(id)}"
+        }
+        for (id in com.hhfps.core.GunSlots.THROWABLE_ITEMS) {
+            if (LoadoutItems.isRegistered(id)) lines += "${Loadout.SLOT_TACTICAL}|$id|${com.hhfps.core.GunSlots.greenGrapeName(id)}"
+        }
+        for (item in com.hhfps.core.SpecialEquipment.POOL) {
+            lines += "${Loadout.SLOT_SPECIAL}|${item.id}|${item.displayName}"
+        }
+        return lines.joinToString("\n")
+    }
+
+    fun sendCatalog(player: ServerPlayer) {
+        val catalog = buildCatalog()
+        val counts = catalog.split('\n').filter { it.contains('|') }.groupingBy { it.substringBefore('|') }.eachCount()
+        HhfpsMod.LOGGER.info(
+            "catalog for {}: primary={} secondary={} tactical={} special={}",
+            player.gameProfile.name, counts["primary"] ?: 0, counts["secondary"] ?: 0,
+            counts["tactical"] ?: 0, counts["special"] ?: 0,
+        )
+        PacketDistributor.sendToPlayer(player, com.hhfps.net.HhfpsPackets.GunCatalogPayload(catalog))
     }
 }

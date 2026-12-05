@@ -13,6 +13,10 @@ object TaczBridge {
 
     val available: Boolean get() = ModList.get().isLoaded(MOD_ID)
 
+    /** (id, type, langKey) for every gun the server knows. Empty when TaCZ is absent. */
+    fun gunCatalog(): List<Triple<String, String, String>> =
+        if (!available) emptyList() else runCatching { TaczImpl.gunCatalog() }.getOrDefault(emptyList())
+
     fun gunIds(): List<String> = if (!available) emptyList() else runCatching { TaczImpl.gunIds() }.getOrDefault(emptyList())
 
     fun isGun(id: String): Boolean = available && runCatching { TaczImpl.isGun(id) }.getOrDefault(false)

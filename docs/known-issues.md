@@ -294,3 +294,19 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   flash_grenade/molotov/c4）与 `index/melee/*.json`（karambit/dagger/baseball_bat）；另有
   consumable（药品/血包）未接入配装，留给后续。
 - 显示名直接 `ItemStack.getHoverName()` 就能拿到中文（lang 已本地化），不需要自己维护名字表。
+
+## 2026-12-05 槽位列表改由服务端下发（修“没有手枪/重武器”与物品键名）
+
+- 现象：副武器槽没有手枪、战术槽没有 RPG，列表里还显示 `item.lrtactical.m67` 这种键名。
+- 真因一：客户端按 `TaczBridge.gunType()` 自己分类，客户端 TACZ 索引时机不稳时类型取到 null，
+  pistol/rpg 就被判成“未知类型”从副武器/战术槽剔除。
+- 真因二：显示名用了 `ItemStack.getHoverName()`，对 TACZ 枪拿到的是通用物品名，
+  对绿葡萄变体在缺少客户端索引时直接回退成翻译键。
+- 修法：**服务端构建分类目录并下发** `GunCatalogPayload`（每行 `slot|itemId|display`，
+  TACZ 枪的 display 是 `K:<langKey>`，绿葡萄与特殊装备是现成中文名），客户端只渲染、不再猜类别；
+  目录同时写 `config/hhfps/catalog_cache.txt`，离线也能用。
+- 实测（服务端启动日志）：`loadout catalog: primary=53 secondary=18 tactical=8 special=11 total=90`
+  （18 = 15 手枪 + 3 近战；8 = 2 重武器 + 6 投掷物）。
+- 附带发现：**PrismLauncher 每次启动都要联网解析组件元数据**，网络抖动时它直接不启动游戏
+  （`Component list update/resolve task failed`），与本 mod 无关；直接 `java ... EntryPoint` 绕过也不行
+  （NewLaunch 引导需要启动器上下文，会 `Launch aborted by the launcher`）。

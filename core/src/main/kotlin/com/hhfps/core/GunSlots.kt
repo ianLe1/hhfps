@@ -34,6 +34,21 @@ object GunSlots {
         "lrtactical:baseball_bat",
     )
 
+    /** Chinese names for the 绿葡萄 gear (kept in core so both sides agree and no lang lookup is needed). */
+    val GREEN_GRAPE_NAMES: Map<String, String> = mapOf(
+        "lrtactical:m67" to "M67 手雷",
+        "lrtactical:rgn" to "RGN 手雷",
+        "lrtactical:smoke_grenade" to "M18 烟雾弹",
+        "lrtactical:flash_grenade" to "闪光弹",
+        "lrtactical:molotov" to "燃烧瓶",
+        "lrtactical:c4" to "C4 遥控炸药",
+        "lrtactical:karambit" to "爪刀",
+        "lrtactical:dagger" to "军用匕首",
+        "lrtactical:baseball_bat" to "棒球棍",
+    )
+
+    fun greenGrapeName(id: String): String = GREEN_GRAPE_NAMES[id] ?: id.substringAfter(':')
+
     fun isThrowableItem(id: String): Boolean = id in THROWABLE_ITEMS
 
     fun isMeleeItem(id: String): Boolean = id in MELEE_ITEMS

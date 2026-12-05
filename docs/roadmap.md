@@ -89,6 +89,9 @@
   `lrtactical:melee` + `custom_data{MeleeWeaponId}`（`LoadoutItems.buildGreenGrape`）。
   槽位规则集中在 `core/GunSlots.kt`（`acceptsItem` 同时覆盖 TaCZ 与绿葡萄），服务端 sanitize 同规则；
   实测进靶场拿到 3 件：`hk416d` + `lrtactical:karambit` + `lrtactical:m67`。
+- ✅ **服务端下发分类目录**：`GunCatalogPayload`（`slot|itemId|display`，TACZ 用 `K:<langKey>`，
+  绿葡萄/特殊装备用中文名），客户端不再自行判断槽位类别，并缓存到 `catalog_cache.txt` 供离线使用。
+  副武器 18 项（15 手枪 + 3 近战）、战术 8 项（2 重武器 + 6 投掷物）、主武器 53、特殊 11。
 - ⏳ 改枪台可视化 GUI（拖拽配件到枪上）、枪械等级与解锁、`ChangeGunPropertyEvent` 钩子。
 
 验收：✅ 改枪码生成→服务端校验→保存→进对局拿到同一套枪（已实测）。

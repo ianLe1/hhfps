@@ -156,6 +156,24 @@ object HhfpsPackets {
         )
 
         registrar.playToClient(
+            GunCatalogPayload.TYPE,
+            GunCatalogPayload.STREAM_CODEC,
+            object : IPayloadHandler<GunCatalogPayload> {
+                override fun handle(payload: GunCatalogPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork {
+                        com.hhfps.client.ClientState.onCatalog(payload.entries)
+                        val counts = payload.entries.split('\n').filter { it.contains('|') }
+                            .groupingBy { it.substringBefore('|') }.eachCount()
+                        LOGGER.info("gun catalog received: {} ({} primary, {} secondary, {} tactical, {} special)",
+                            counts.values.sum(), counts["primary"] ?: 0, counts["secondary"] ?: 0,
+                            counts["tactical"] ?: 0, counts["special"] ?: 0)
+                        com.hhfps.client.loadout.GunListCache.saveCatalog(payload.entries)
+                    }
+                }
+            },
+        )
+
+        registrar.playToClient(
             GunAttachmentsPayload.TYPE,
             GunAttachmentsPayload.STREAM_CODEC,
             object : IPayloadHandler<GunAttachmentsPayload> {
@@ -302,6 +320,22 @@ object HhfpsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetLoadoutPayload> =
                 StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SetLoadoutPayload::code, ::SetLoadoutPayload)
+        }
+    }
+
+    /**
+     * S2C: the server's classified item catalog, one entry per line:
+     * `slot|itemId|display` where display is either `K:<langKey>` (translate it) or a literal string.
+     */
+    class GunCatalogPayload(val entries: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<GunCatalogPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<GunCatalogPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("gun_catalog"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, GunCatalogPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, GunCatalogPayload::entries, ::GunCatalogPayload)
         }
     }
 
