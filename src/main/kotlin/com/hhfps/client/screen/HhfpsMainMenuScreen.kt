@@ -26,6 +26,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var tabAnimFrom = 0
     private var tabAnimTo = 0
     private var tabAnimStart = 0L
+    private var loggedPanel = false
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -47,7 +48,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         compact = width < 760 || height < 400
         topBar = if (compact) 36 else 46
         contentX = if (compact) 10 else 272
-        contentTop = if (compact) topBar + 8 else 100
+        contentTop = if (compact) topBar + 52 else 162
         val opW = when {
             compact -> (width * 0.42f).toInt().coerceIn(132, (width / 2).coerceAtLeast(140))
             width >= 1150 -> 288
@@ -226,22 +227,41 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         g.drawString(font, "OPERATOR", op.x + 14, op.y + 12, UiKit.ORANGE, false)
         if (!compact) g.drawString(font, "干员展示", op.x + 14 + font.width("OPERATOR") + 12, op.y + 12, UiKit.DIM, false)
 
-        val modelH = (op.h - 64).coerceIn(72, 400)
-        val feetY = op.bottom() - 26 - (0.75f * modelH).toInt()
+        // model ink spans [feetY - modelH, feetY]; keep 40px for the title and 44px for name/status
+        // keep room at the bottom for name / status / stat bars
+        val modelH = (op.h - 128).coerceIn(64, 400)
+        val feetY = op.bottom() - 84
+        if (!loggedPanel) {
+            loggedPanel = true
+            com.hhfps.HhfpsMod.LOGGER.info(
+                "operator panel: rect=({},{},{},{}) modelH={} feetY={} cx={} compact={} guiScale={} logW={} logH={}",
+                op.x, op.y, op.w, op.h, modelH, feetY, op.x + op.w / 2, compact,
+                Minecraft.getInstance().window.guiScale, width, height,
+            )
+        }
         val yaw = 16f + (kotlin.math.sin(t / 1800.0) * 7.0).toFloat()
         OperatorRenderer.render(g, op.x + op.w / 2, feetY, modelH, tickDelta, yaw)
+        if (System.getenv("HHFPS_DEBUG_OVERLAY") == "1") {
+            // plain-fill markers: expected model bbox (green) + 100x100 control square (red) + feet line (yellow)
+            val sHalf = modelH / 2
+            val boxL = op.x + op.w / 2 - sHalf
+            g.fill(boxL, feetY - modelH, boxL + 2, feetY, 0xFF00FF00.toInt())
+            g.fill(boxL + 2 * sHalf - 2, feetY - modelH, boxL + 2 * sHalf, feetY, 0xFF00FF00.toInt())
+            g.fill(boxL, feetY - 2, boxL + 2 * sHalf, feetY, 0xFF00FF00.toInt())
+            g.fill(boxL, feetY - modelH, boxL + 2 * sHalf, feetY - modelH + 2, 0xFF00FF00.toInt())
+            g.fill(op.x + 8, op.y + 30, op.x + 108, op.y + 130, 0x88FF0000.toInt())
+        }
 
         val name = Minecraft.getInstance().user.name
-        val nameY = feetY + (0.75f * modelH).toInt() + 4
+        val nameY = feetY + 4
         g.drawCenteredString(font, name, op.x + op.w / 2, nameY, UiKit.WHITE)
         g.drawCenteredString(font, if (MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED) "排队中…" else "READY · 待命", op.x + op.w / 2, nameY + 14, UiKit.ORANGE)
 
-        if (!compact && op.h >= 240) {
-            val statsY = op.bottom() - 96
-            UiKit.statBar(g, font, op.x + 20, statsY, op.w - 40, "机动", 0.72f)
-            UiKit.statBar(g, font, op.x + 20, statsY + 16, op.w - 40, "火力", 0.88f)
-            UiKit.statBar(g, font, op.x + 20, statsY + 32, op.w - 40, "防护", 0.64f)
-            UiKit.rifle(g, op.x + 90, op.bottom() - 34, 1.1f)
+        if (!compact && op.h >= 300) {
+            val statsY = op.bottom() - 56
+            UiKit.statBar(g, font, op.x + 16, statsY, op.w - 32, "机动", 0.72f)
+            UiKit.statBar(g, font, op.x + 16, statsY + 15, op.w - 32, "火力", 0.88f)
+            UiKit.statBar(g, font, op.x + 16, statsY + 30, op.w - 32, "防护", 0.64f)
         }
     }
 

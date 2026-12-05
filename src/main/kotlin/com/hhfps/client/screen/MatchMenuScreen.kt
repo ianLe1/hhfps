@@ -89,12 +89,12 @@ class MatchMenuScreen : Screen(Component.literal("HHFPS 对局大厅")) {
         val py = height / 2 - 130
         UiKit.panel(guiGraphics, px, py, pw, 300, accent = true)
         guiGraphics.drawString(font, "OPERATOR", px + 16, py + 16, UiKit.ORANGE, false)
-        val modelH = ((300 - 120).coerceAtLeast(90)).coerceAtMost(150)
-        val feetY = py + 40 + modelH
+        val modelH = (300 - 128).coerceIn(80, 400)
+        val feetY = py + 300 - 84
         val yaw = 14f + (kotlin.math.sin(t / 1800.0) * 6.0).toFloat()
         OperatorRenderer.render(guiGraphics, px + pw / 2, feetY, modelH, partialTick, yaw)
-        guiGraphics.drawCenteredString(font, Minecraft.getInstance().user.name, px + pw / 2, feetY + 6, UiKit.WHITE)
-        guiGraphics.drawCenteredString(font, if (ClientState.inMatch) "对局中" else "准备中", px + pw / 2, feetY + 20, UiKit.ORANGE)
+        guiGraphics.drawCenteredString(font, Minecraft.getInstance().user.name, px + pw / 2, feetY + 4, UiKit.WHITE)
+        guiGraphics.drawCenteredString(font, if (ClientState.inMatch) "对局中" else "准备中", px + pw / 2, feetY + 18, UiKit.ORANGE)
         UiKit.rifle(guiGraphics, px + 84, py + 262, 1.0f)
 
         super.render(guiGraphics, mouseX, mouseY, partialTick)

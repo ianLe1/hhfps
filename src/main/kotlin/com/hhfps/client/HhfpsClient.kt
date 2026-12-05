@@ -15,6 +15,8 @@ import net.neoforged.neoforge.common.NeoForge
 object HhfpsClient {
     private var clientTick = 0
     private var connectingToMatch = false
+    private var menuCaptureTicks = 0
+    private var menuCaptured = false
 
     private fun onClientTick() {
         clientTick++
@@ -22,7 +24,10 @@ object HhfpsClient {
         val screen = mc.screen
         if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {
             val name = mc.user.name
+            // keep polling while the menu is open: the status response also feeds the map pool
             if (MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED && clientTick % 20 == 0) {
+                MatchmakerClient.poll(name)
+            } else if (MatchmakerClient.phase == MatchmakerClient.Phase.IDLE && clientTick % 40 == 0) {
                 MatchmakerClient.poll(name)
             }
             if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && !connectingToMatch) {
@@ -37,6 +42,7 @@ object HhfpsClient {
                 )
                 MatchmakerClient.resetLocal()
             }
+            if (System.getenv("HHFPS_CAPTURE") == "1" && !menuCaptured) captureMenu(mc)
             return
         }
         connectingToMatch = false
@@ -46,6 +52,20 @@ object HhfpsClient {
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(
             com.hhfps.net.HhfpsPackets.QueueActionPayload("join", pending),
         )
+    }
+
+    /** Debug aid: after the menu has settled, grab a screenshot so the render can be inspected (env HHFPS_CAPTURE=1). */
+    private fun captureMenu(mc: Minecraft) {
+        menuCaptureTicks++
+        if (menuCaptureTicks != 120) return
+        menuCaptured = true
+        net.minecraft.client.Screenshot.grab(
+            mc.gameDirectory,
+            "hhfps-menu-capture",
+            mc.mainRenderTarget,
+        ) { comp ->
+            com.hhfps.HhfpsMod.LOGGER.info("menu screenshot saved: {}", comp?.string)
+        }
     }
 
     fun register(modEventBus: IEventBus) {

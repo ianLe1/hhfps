@@ -30,6 +30,9 @@ object OperatorRenderer {
         return runCatching {
             val root = mc.entityModels.bakeLayer(ModelLayers.PLAYER)
             val m = PlayerModel<AbstractClientPlayer>(root, false)
+            // EntityModel.young defaults to true, and HumanoidModel.renderToBuffer halves the model
+            // (baby scale) when young - a player renderer always clears it, so do the same here.
+            m.young = false
             m.head.xRot = 0f
             m.head.yRot = 0f
             m.body.xRot = 0f
@@ -68,12 +71,13 @@ object OperatorRenderer {
             fallback(g, cx, feetY, heightPx)
             return
         }
-        // PlayerModel coordinates are y-down (head -8 .. feet +24), so NO Y flip here:
-        // scale by pixels-per-model-unit and anchor the feet at the requested baseline.
-        val s = heightPx / 32f
+        // Cube vertices are emitted in BLOCK units (model pixel / 16): the player model spans
+        // y = -0.5 (head top) .. +1.5 (feet), i.e. 2.0 units tall. Scale accordingly and anchor
+        // the feet on the requested baseline so the figure is upright.
+        val s = heightPx / 2f
         val pose = g.pose()
         pose.pushPose()
-        pose.translate(cx.toDouble(), feetY.toDouble(), 0.0)
+        pose.translate(cx.toDouble(), (feetY - 1.5f * s).toDouble(), 0.0)
         pose.scale(s, s, s)
         pose.mulPose(Axis.YP.rotationDegrees(180f + yawDeg))
         val tex = skin(mc)
@@ -92,7 +96,7 @@ object OperatorRenderer {
             val mtx = pose.last().pose()
             var bx0 = Float.MAX_VALUE; var by0 = Float.MAX_VALUE
             var bx1 = -Float.MAX_VALUE; var by1 = -Float.MAX_VALUE
-            for (dx in floatArrayOf(-8f, 8f)) for (dy in floatArrayOf(-8f, 24f)) for (dz in floatArrayOf(-4f, 4f)) {
+            for (dx in floatArrayOf(-0.5f, 0.5f)) for (dy in floatArrayOf(-0.5f, 1.5f)) for (dz in floatArrayOf(-0.25f, 0.25f)) {
                 val v = org.joml.Vector3f(dx, dy, dz).mulPosition(mtx)
                 bx0 = minOf(bx0, v.x); bx1 = maxOf(bx1, v.x)
                 by0 = minOf(by0, v.y); by1 = maxOf(by1, v.y)

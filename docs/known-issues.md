@@ -209,3 +209,24 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   服务器运行下 HTTP 排队可用。
 - 关键 API 备忘：`GuiGraphics.blit` 需完整资源路径（textures/... .png）；
   `Screen.renderBackground` 在无世界时会画模糊全景（必须 override 置空）。
+
+## 2026-12-05 3D 干员渲染三连坑（尺寸/朝向/长宽比）
+
+- **坑 1：模型坐标是 block 单位（模型像素 ÷ 16），不是像素。**
+  `ModelPart.Cube` 顶点在 `compile` 时统一 `/16`，所以玩家模型实际高度是
+  `32 / 16 = 2.0` 个 block 单位。GUI 里 `pose.scale(heightPx / 2f, ...)` 才是“撑满 heightPx”，
+  按 `heightPx / 32` 缩放会小 16 倍（症状：人物小到看不见）。
+- **坑 2：实体模型是 y 向下（头 y=-8 … 脚 y=+24 模型像素），GUI 也是 y 向下 → 不要再翻 Y。**
+  `LivingEntityRenderer` 里的 `scale(-1,-1,1)` 是为世界坐标（y 向上）准备的；
+  直接 `renderToBuffer` 到 GUI 时加 `-Y` 会上下颠倒（症状：模型颠倒）。
+- **坑 3：`EntityModel.young` 默认 `true`，`HumanoidModel.renderToBuffer` 会按婴儿模型
+  `scale(0.5) + translate(0,1.5,0)`。** 自建模型必须 `model.young = false`，
+  否则模型只有一半大且整体偏移（症状：模型偏小、头部比例怪、压住名字/状态栏）。
+- 正确写法（GUI 内烘焙玩家模型）：
+  `s = heightPx / 2f`；`pose.translate(cx, feetY - 1.5f * s, 0)`；`pose.scale(s, s, s)`；
+  可再加 `Axis.YP.rotationDegrees(180 + yaw)` 让角色面向镜头。
+- 调试手段（避免盲调）：`HHFPS_CAPTURE=1` 在菜单稳定后自动存截图
+  （`screenshots/hhfps-menu-capture`），`HHFPS_DEBUG_OVERLAY=1` 画出“期望模型包围盒”
+  绿框 + 参考方块，用像素对比确认尺寸/位置偏差。
+- 主菜单在地图池为空时**空闲也要轮询** matchmaker status（status 同时携带地图池），
+  否则永远显示“连接匹配服务后加载…”。
