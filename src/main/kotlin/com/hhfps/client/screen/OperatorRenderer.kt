@@ -68,11 +68,13 @@ object OperatorRenderer {
             fallback(g, cx, feetY, heightPx)
             return
         }
-        val s = heightPx / 1.9f
+        // PlayerModel coordinates are y-down (head -8 .. feet +24), so NO Y flip here:
+        // scale by pixels-per-model-unit and anchor the feet at the requested baseline.
+        val s = heightPx / 32f
         val pose = g.pose()
         pose.pushPose()
         pose.translate(cx.toDouble(), feetY.toDouble(), 0.0)
-        pose.scale(s, -s, s)
+        pose.scale(s, s, s)
         pose.mulPose(Axis.YP.rotationDegrees(180f + yawDeg))
         val tex = skin(mc)
         val buffers = mc.renderBuffers()
@@ -85,12 +87,20 @@ object OperatorRenderer {
                 LOGGER.warn("3D operator render failed: {}", it.message)
             }
         }
-        pose.popPose()
-        buffers.bufferSource().endBatch()
         if (!loggedSuccess) {
             loggedSuccess = true
-            LOGGER.info("operator 3D model active (PlayerModel)")
+            val mtx = pose.last().pose()
+            var bx0 = Float.MAX_VALUE; var by0 = Float.MAX_VALUE
+            var bx1 = -Float.MAX_VALUE; var by1 = -Float.MAX_VALUE
+            for (dx in floatArrayOf(-8f, 8f)) for (dy in floatArrayOf(-8f, 24f)) for (dz in floatArrayOf(-4f, 4f)) {
+                val v = org.joml.Vector3f(dx, dy, dz).mulPosition(mtx)
+                bx0 = minOf(bx0, v.x); bx1 = maxOf(bx1, v.x)
+                by0 = minOf(by0, v.y); by1 = maxOf(by1, v.y)
+            }
+            LOGGER.info("operator model box: x {}..{}, y {}..{} (feetY={}, heightPx={})", bx0, bx1, by0, by1, feetY, heightPx)
         }
+        pose.popPose()
+        buffers.bufferSource().endBatch()
     }
 
     private fun fallback(g: GuiGraphics, cx: Int, feetY: Int, heightPx: Int) {

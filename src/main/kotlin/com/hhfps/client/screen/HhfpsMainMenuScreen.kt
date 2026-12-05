@@ -36,27 +36,40 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var startRect = Rect(0, 0, 0, 0)
     private var mapRect = Rect(0, 0, 0, 0)
     private var modeRect = Rect(0, 0, 0, 0)
+    private var opRect = Rect(0, 0, 0, 0)
+    private var contentX = 272
+    private var contentTop = 100
+    private var topBar = 46
+    private var compact = false
 
-    /** Responsive layout: cards stack vertically on narrow windows; operator panel is hidden below 1150px. */
+    /** Compact (narrow) layout keeps the operator visible on small windows: cards stack, nav collapses. */
     private fun computeLayout() {
-        val contentX = 272
+        compact = width < 760 || height < 400
+        topBar = if (compact) 36 else 46
+        contentX = if (compact) 10 else 272
+        contentTop = if (compact) topBar + 8 else 100
         val opW = when {
+            compact -> (width * 0.42f).toInt().coerceIn(132, (width / 2).coerceAtLeast(140))
             width >= 1150 -> 288
-            width >= 760 -> 200
-            else -> 0
+            else -> 200
         }
-        val opX = if (opW > 0) width - opW - 28 else width
-        val contentRight = if (opW > 0) opX - 16 else width - 40
-        val cw = (contentRight - contentX).coerceAtLeast(180)
-        val cardTop = 162
-        if (cw >= 470) {
-            modeRect = Rect(contentX, cardTop, 220, 76)
-            mapRect = Rect(contentX + 236, cardTop, (cw - 236).coerceAtLeast(200), 76)
-            startRect = Rect(contentX, cardTop + 98, cw.coerceAtMost(420), 64)
+        val opX = width - opW - (if (compact) 8 else 28)
+        val opY = if (compact) topBar + 6 else 100
+        val opH = (height - opY - (if (compact) 28 else 80)).coerceAtLeast(90)
+        opRect = Rect(opX, opY, opW, opH)
+        val contentRight = opX - (if (compact) 8 else 16)
+        val cw = (contentRight - contentX).coerceAtLeast(110)
+        val cardH = if (compact) 34 else 76
+        val gap = if (compact) 6 else 8
+        val stack = cw < 470
+        if (!stack) {
+            modeRect = Rect(contentX, contentTop, 220, cardH)
+            mapRect = Rect(contentX + 236, contentTop, (cw - 236).coerceAtLeast(200), cardH)
+            startRect = Rect(contentX, contentTop + cardH + 22, cw.coerceAtMost(420), if (compact) 44 else 64)
         } else {
-            modeRect = Rect(contentX, cardTop, cw, 76)
-            mapRect = Rect(contentX, cardTop + 88, cw, 76)
-            startRect = Rect(contentX, cardTop + 186, cw.coerceAtMost(420), 64)
+            modeRect = Rect(contentX, contentTop, cw, cardH)
+            mapRect = Rect(contentX, contentTop + cardH + gap, cw, cardH)
+            startRect = Rect(contentX, contentTop + 2 * cardH + gap * 2, cw.coerceAtMost(420), if (compact) 40 else 64)
         }
     }
 
@@ -81,7 +94,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val t = Util.getMillis()
 
         drawTopBar(guiGraphics)
-        drawNav(guiGraphics, mouseX, mouseY)
+        if (!compact) drawNav(guiGraphics, mouseX, mouseY)
         val animT = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
         val slide = ((1f - animT) * 10).toInt()
         val contentPose = guiGraphics.pose()
@@ -92,19 +105,20 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             else -> drawComingSoon(guiGraphics)
         }
         contentPose.popPose()
-        if (width >= 760) drawOperator(guiGraphics, t, partialTick)
+        drawOperator(guiGraphics, t, partialTick)
         drawBottomBar(guiGraphics)
+        if (compact) addressBox.visible = false
         super.render(guiGraphics, mouseX, mouseY, partialTick)
     }
 
     private fun drawTopBar(g: GuiGraphics) {
-        g.fill(0, 0, width, 46, 0xD0080A0E.toInt())
-        g.fill(0, 46, width, 48, UiKit.ORANGE)
-        g.fill(28, 17, 38, 27, UiKit.ORANGE)
-        UiKit.bigText(g, font, "HHFPS", 46, 10, 1.6f, UiKit.WHITE)
-        UiKit.smallLabel(g, font, "MODERN COMBAT CORE  ·  MC 1.21.1 / NEOFORGE", 46, 32, UiKit.DIM)
+        g.fill(0, 0, width, topBar, 0xD0080A0E.toInt())
+        g.fill(0, topBar, width, topBar + 2, UiKit.ORANGE)
+        g.fill(28, 15, 38, 25, UiKit.ORANGE)
+        UiKit.bigText(g, font, "HHFPS", 46, 8, 1.6f, UiKit.WHITE)
+        if (!compact) UiKit.smallLabel(g, font, "MODERN COMBAT CORE  ·  MC 1.21.1 / NEOFORGE", 46, 32, UiKit.DIM)
         val ver = "v0.1.0"
-        g.drawString(font, ver, width - 28 - font.width(ver), 17, UiKit.DIM, false)
+        g.drawString(font, ver, width - 28 - font.width(ver), 15, UiKit.DIM, false)
     }
 
     private fun drawNav(g: GuiGraphics, mouseX: Int, mouseY: Int) {
@@ -124,7 +138,6 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             g.drawString(font, labels[i], r.x + 16, r.y + 9, if (active) UiKit.WHITE else UiKit.FAINT, false)
             g.drawString(font, subs[i], r.x + 16, r.y + 26, if (active) UiKit.DIM else 0x44A0A8B4, false)
         }
-        // sliding active indicator
         val at = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
         val fromY = navRect(tabAnimFrom).y.toFloat()
         val toY = navRect(tabAnimTo).y.toFloat()
@@ -133,50 +146,50 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     }
 
     private fun drawMatchmaking(g: GuiGraphics, mouseX: Int, mouseY: Int, t: Long) {
-        val x = 272
-        val y = 100
-        UiKit.bigText(g, font, "匹配", x, y, 1.5f, UiKit.WHITE)
-        UiKit.smallLabel(g, font, "MATCHMAKING · 3v3 x 5 · TDM", x + 44, y + 10, UiKit.DIM)
-        UiKit.accentUnderline(g, x, y + 44, 96)
+        val x = contentX
+        if (compact) {
+            UiKit.bigText(g, font, "匹配", x, contentTop - 24, 1.3f, UiKit.WHITE)
+            UiKit.smallLabel(g, font, "TDM · 3v3 x 5", x + 40, contentTop - 16, UiKit.DIM)
+        } else {
+            UiKit.bigText(g, font, "匹配", x, contentTop - 62, 1.5f, UiKit.WHITE)
+            UiKit.smallLabel(g, font, "MATCHMAKING · 3v3 x 5 · TDM", x + 44, contentTop - 52, UiKit.DIM)
+            UiKit.accentUnderline(g, x, contentTop - 18, 96)
+        }
 
-        // mode card
         val mr = modeRect
         g.fill(mr.x, mr.y, mr.right(), mr.bottom(), 0x8C0C1016.toInt())
         g.fill(mr.x, mr.y, mr.right(), mr.y + 3, 0x44FFFFFF)
-        UiKit.smallLabel(g, font, "模式 MODE", mr.x + 12, mr.y + 12, UiKit.DIM)
-        g.drawString(font, "团队死斗", mr.x + 12, mr.y + 30, UiKit.WHITE, false)
-        UiKit.smallLabel(g, font, "TEAM DEATHMATCH · 5 队", mr.x + 12, mr.y + 52, UiKit.DIM)
+        UiKit.smallLabel(g, font, "模式 MODE", mr.x + 12, mr.y + 8, UiKit.DIM)
+        g.drawString(font, "团队死斗", mr.x + 12, mr.y + 24, UiKit.WHITE, false)
+        if (!compact) UiKit.smallLabel(g, font, "TEAM DEATHMATCH · 5 队", mr.x + 12, mr.y + 46, UiKit.DIM)
 
-        // map pool: priority order, display only (players do not pick maps)
         val rr = mapRect
         g.fill(rr.x, rr.y, rr.right(), rr.bottom(), 0x8C0C1016.toInt())
         g.fill(rr.x, rr.y, rr.right(), rr.y + 3, 0x44FFFFFF)
-        UiKit.smallLabel(g, font, "地图池 MAP POOL（按优先级排序）", rr.x + 12, rr.y + 10, UiKit.DIM)
+        UiKit.smallLabel(g, font, "地图池 MAP POOL", rr.x + 12, rr.y + 8, UiKit.DIM)
         val pool = MatchmakerClient.mapEntries()
         if (pool.isEmpty()) {
-            UiKit.smallLabel(g, font, "连接匹配服务后加载…", rr.x + 12, rr.y + 28, UiKit.FAINT)
+            UiKit.smallLabel(g, font, "连接匹配服务后加载…", rr.x + 12, rr.y + 24, UiKit.FAINT)
         } else {
-            pool.take(4).forEachIndexed { i, e ->
+            pool.take(if (compact) 2 else 3).forEachIndexed { i, e ->
                 val line = "%02d  %s".format(i + 1, e.second)
-                g.drawString(font, line, rr.x + 12, rr.y + 28 + i * 11, if (i == 0) UiKit.ORANGE else UiKit.WHITE, false)
+                g.drawString(font, line, rr.x + 12, rr.y + 24 + i * 11, if (i == 0) UiKit.ORANGE else UiKit.WHITE, false)
             }
         }
 
         drawStartButton(g, mouseX, mouseY, t)
 
-        // matchmaker status
+        // matchmaker status line under the primary button
         val phase = MatchmakerClient.phase
         val dot = when (phase) {
             MatchmakerClient.Phase.ASSIGNED -> 0xFFFFB020.toInt()
             MatchmakerClient.Phase.QUEUED -> 0xFF4CD964.toInt()
             else -> 0xFF5A626B.toInt()
         }
-        g.fill(x + 2, startRect.bottom() + 20, x + 10, startRect.bottom() + 28, dot)
-        val msg = MatchmakerClient.message.ifBlank { "未匹配 · 服务器外匹配，成功后自动连接" }
-        UiKit.smallLabel(g, font, msg, x + 18, startRect.bottom() + 20, UiKit.DIM)
-
-        UiKit.smallLabel(g, font, "服务器地址 SERVER", x, height - 82, UiKit.DIM)
-        if (selectedTab == 0) addressBox.visible = true
+        val sy = startRect.bottom() + 10
+        g.fill(startRect.x + 2, sy, startRect.x + 10, sy + 8, dot)
+        val msg = MatchmakerClient.message.ifBlank { "服务器外匹配，成功后自动连接" }
+        UiKit.smallLabel(g, font, msg, startRect.x + 18, sy, UiKit.DIM)
     }
 
     private fun drawStartButton(g: GuiGraphics, mouseX: Int, mouseY: Int, t: Long) {
@@ -201,48 +214,48 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     }
 
     private fun drawComingSoon(g: GuiGraphics) {
-        val x = 272
+        val x = contentX
         UiKit.bigText(g, font, "即将推出", x, 130, 1.6f, UiKit.WHITE)
         UiKit.smallLabel(g, font, "COMING SOON · 该页面将在后续版本开放", x, 190, UiKit.DIM)
     }
 
     private fun drawOperator(g: GuiGraphics, t: Long, tickDelta: Float) {
-        if (width < 760) return
-        val pw = if (width >= 1150) 288 else 200
-        val px = width - pw - 28
-        val py = 100
-        val ph = height - py - 80
-        UiKit.panel(g, px, py, pw, ph, accent = true)
-        g.drawString(font, "OPERATOR", px + 16, py + 16, UiKit.ORANGE, false)
-        g.drawString(font, "干员展示", px + 16 + font.width("OPERATOR") + 12, py + 16, UiKit.DIM, false)
+        val op = opRect
+        if (op.w <= 0 || op.h <= 60) return
+        UiKit.panel(g, op.x, op.y, op.w, op.h, accent = true)
+        g.drawString(font, "OPERATOR", op.x + 14, op.y + 12, UiKit.ORANGE, false)
+        if (!compact) g.drawString(font, "干员展示", op.x + 14 + font.width("OPERATOR") + 12, op.y + 12, UiKit.DIM, false)
 
-        val cx = px + pw / 2
-        val modelH = ((ph - 190).coerceAtLeast(96)).coerceAtMost(210)
-        val feetY = py + 42 + modelH
+        val modelH = (op.h - 64).coerceIn(72, 400)
+        val feetY = op.bottom() - 26 - (0.75f * modelH).toInt()
         val yaw = 16f + (kotlin.math.sin(t / 1800.0) * 7.0).toFloat()
-        OperatorRenderer.render(g, cx, feetY, modelH, tickDelta, yaw)
+        OperatorRenderer.render(g, op.x + op.w / 2, feetY, modelH, tickDelta, yaw)
 
         val name = Minecraft.getInstance().user.name
-        g.drawCenteredString(font, name, cx, feetY + 8, UiKit.WHITE)
-        g.drawCenteredString(font, "READY · 待命", cx, feetY + 24, UiKit.ORANGE)
+        val nameY = feetY + (0.75f * modelH).toInt() + 4
+        g.drawCenteredString(font, name, op.x + op.w / 2, nameY, UiKit.WHITE)
+        g.drawCenteredString(font, if (MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED) "排队中…" else "READY · 待命", op.x + op.w / 2, nameY + 14, UiKit.ORANGE)
 
-        val statsY = py + ph - 92
-        UiKit.statBar(g, font, px + 20, statsY, pw - 40, "机动", 0.72f)
-        UiKit.statBar(g, font, px + 20, statsY + 16, pw - 40, "火力", 0.88f)
-        UiKit.statBar(g, font, px + 20, statsY + 32, pw - 40, "防护", 0.64f)
-        UiKit.rifle(g, px + 90, py + ph - 34, 1.1f)
+        if (!compact && op.h >= 240) {
+            val statsY = op.bottom() - 96
+            UiKit.statBar(g, font, op.x + 20, statsY, op.w - 40, "机动", 0.72f)
+            UiKit.statBar(g, font, op.x + 20, statsY + 16, op.w - 40, "火力", 0.88f)
+            UiKit.statBar(g, font, op.x + 20, statsY + 32, op.w - 40, "防护", 0.64f)
+            UiKit.rifle(g, op.x + 90, op.bottom() - 34, 1.1f)
+        }
     }
 
     private fun drawBottomBar(g: GuiGraphics) {
-        val y = height - 28
+        val barH = if (compact) 24 else 28
+        val y = height - barH
         g.fill(0, y, width, height, 0xD0080A0E.toInt())
         g.fill(0, y, width, y + 2, 0x33FFFFFF)
         val queueText = "队列 " + MatchmakerClient.queueSize + " 人"
-        UiKit.pill(g, 28, y + 4, queueText, font)
-        val hint = "服务器外匹配 · 成功后自动连接 · 对局中按 M"
-        g.drawString(font, hint, width / 2 - font.width(hint) / 2, y + 8, UiKit.FAINT, false)
+        UiKit.pill(g, if (compact) 10 else 28, y + 4, queueText, font)
+        val hint = if (compact) "服务器外匹配 · 成功后自动连接" else "服务器外匹配 · 成功后自动连接 · 对局中按 M"
+        if (width > 360) g.drawString(font, hint, width / 2 - font.width(hint) / 2, y + 8, UiKit.FAINT, false)
         val url = "MATCHMAKER · " + MatchmakerClient.baseUrl()
-        if (width >= 900) g.drawString(font, url, width - 28 - font.width(url), y + 8, UiKit.FAINT, false)
+        if (!compact && width >= 900) g.drawString(font, url, width - 28 - font.width(url), y + 8, UiKit.FAINT, false)
     }
 
     // draw our own backdrop; skip vanilla panorama/blur (ModernUI would blur the whole UI)
@@ -256,19 +269,21 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val x = mouseX.toInt()
         val y = mouseY.toInt()
         if (button == 0) {
-            for (i in 0 until 5) {
-                if (navRect(i).contains(x, y)) {
-                    UiKit.click()
-                    tabAnimFrom = tabAnimTo
-                    tabAnimTo = i
-                    tabAnimStart = Util.getMillis()
-                    when (i) {
-                        0 -> selectedTab = 0
-                        1, 2 -> selectedTab = i
-                        3 -> Minecraft.getInstance().setScreen(OptionsScreen(this, Minecraft.getInstance().options))
-                        4 -> Minecraft.getInstance().stop()
+            if (!compact) {
+                for (i in 0 until 5) {
+                    if (navRect(i).contains(x, y)) {
+                        UiKit.click()
+                        tabAnimFrom = tabAnimTo
+                        tabAnimTo = i
+                        tabAnimStart = Util.getMillis()
+                        when (i) {
+                            0 -> selectedTab = 0
+                            1, 2 -> selectedTab = i
+                            3 -> Minecraft.getInstance().setScreen(OptionsScreen(this, Minecraft.getInstance().options))
+                            4 -> Minecraft.getInstance().stop()
+                        }
+                        return true
                     }
-                    return true
                 }
             }
             if (selectedTab == 0) {
