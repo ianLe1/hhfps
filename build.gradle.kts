@@ -32,6 +32,11 @@ neoForge {
         }
         create("server") {
             server()
+            // Headless smoke test: HHPP_SELFTEST=true ./gradlew runServer
+            val selftest = System.getenv("HHPP_SELFTEST")
+            if (!selftest.isNullOrEmpty()) {
+                systemProperty("hhpps.devtools.selftest", selftest)
+            }
         }
     }
 
@@ -42,9 +47,16 @@ neoForge {
     }
 }
 
+// The pure gameplay math lives in core/src/main/kotlin (module :core runs its unit tests).
+// It is compiled into the mod source set so the dev run classpath and the shipped jar share
+// one compilation (FML's mod classloader does not see plain project() dependencies in dev).
+sourceSets {
+    main {
+        kotlin.srcDir("core/src/main/kotlin")
+    }
+}
+
 dependencies {
-    // Pure gameplay math lives in :core (no Minecraft imports, unit-tested offline via ./gradlew :core:test).
-    implementation(project(":core"))
 
     // Third-party integration mods (TaCZ / ParCool / Xaero / Plasmo Voice) are wired per-phase
     // from jars dropped into ./libs (see docs/roadmap.md P0-P6).
@@ -54,10 +66,6 @@ dependencies {
     // kotlin-stdlib 2.4.21, matching the compiler version pinned above).
 }
 
-// Bundle :core classes into the mod jar (pure Kotlin, tiny) so the shipped artifact is self-contained.
-tasks.jar {
-    from(project(":core").sourceSets.main.get().output)
-}
 
 tasks.withType<ProcessResources>().configureEach {
     val expandProps = mapOf("version" to project.version.toString())

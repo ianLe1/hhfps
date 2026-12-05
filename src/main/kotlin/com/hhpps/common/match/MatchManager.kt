@@ -1,0 +1,227 @@
+package com.hhpps.common.match
+
+import com.hhpps.common.map.MapCatalog
+import com.hhpps.common.map.MapMetadata
+import com.hhpps.config.HhppsConfig
+import com.hhpps.core.MapPriorityResolver
+import com.hhpps.core.MatchRules
+import com.hhpps.net.HhppsPackets
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceKey
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.core.registries.Registries
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.Level
+import net.neoforged.neoforge.network.PacketDistributor
+import org.slf4j.LoggerFactory
+import java.util.UUID
+
+/**
+ * Server-side matchmaking + match lifecycle manager (P1a, single server / plan A).
+ *
+ * Queue: `/hhpps queue join [map]` (dev). Every tick the manager tries to start a match
+ * when enough players wait and capacity exists; matches advance through their state machine
+ * and release their dimension when done.
+ */
+object MatchManager {
+    private val LOGGER = LoggerFactory.getLogger("hhpps/match")
+
+    private var server: MinecraftServer? = null
+    private var allocator: MatchServerAllocator? = null
+    private val queue: LinkedHashMap<UUID, String?> = LinkedHashMap()
+    private val matches: MutableList<MatchInstance> = mutableListOf()
+    private val playerMatch: MutableMap<UUID, MatchInstance> = mutableMapOf()
+    private var queueCooldown: Int = 0
+
+    fun attach(s: MinecraftServer) {
+        server = s
+        allocator = DimensionPoolAllocator(parseDimensionIds())
+        queue.clear()
+        matches.clear()
+        playerMatch.clear()
+        MapCatalog.reload()
+        LOGGER.info("match manager attached ({} match dimensions)", allocator?.freeCount() ?: 0)
+    }
+
+    fun detach() {
+        matches.toList().forEach { endMatch(it) }
+        queue.clear()
+        matches.clear()
+        playerMatch.clear()
+        server = null
+        allocator = null
+    }
+
+    private fun parseDimensionIds(): List<ResourceKey<Level>> =
+        HhppsConfig.matchDimensionIds.get()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(it)) }
+
+    private fun rules(): MatchRules = MatchRules(
+        scoreLimitPerTeam = HhppsConfig.matchScoreLimit.get(),
+        timeLimitSeconds = HhppsConfig.matchTimeLimitMinutes.get() * 60,
+    )
+
+    // ---- queue ----
+
+    fun enqueue(player: ServerPlayer, preferredMap: String?): Boolean {
+        if (queue.containsKey(player.uuid) || playerMatch.containsKey(player.uuid)) {
+            player.sendSystemMessage(Component.literal("你已经在队列中或对局中"))
+            return false
+        }
+        queue[player.uuid] = preferredMap
+        player.sendSystemMessage(Component.literal("已加入匹配队列（等待中：${queue.size} 人）"))
+        return true
+    }
+
+    fun dequeue(player: ServerPlayer): Boolean {
+        if (queue.remove(player.uuid) == null) {
+            player.sendSystemMessage(Component.literal("你不在匹配队列中"))
+            return false
+        }
+        player.sendSystemMessage(Component.literal("已离开匹配队列"))
+        return true
+    }
+
+    fun onLogout(player: ServerPlayer) {
+        queue.remove(player.uuid)
+    }
+
+    fun instanceOf(player: ServerPlayer): MatchInstance? = playerMatch[player.uuid]
+
+    fun isMatchLevel(level: Level): Boolean = matches.any { it.level === level }
+
+    fun activeMatches(): List<MatchInstance> = matches.toList()
+
+    // ---- tick ----
+
+    fun onTick(s: MinecraftServer) {
+        if (server !== s) return
+        if (++queueCooldown % 20 == 0) {
+            maybeStartQueueMatch()
+        }
+        matches.toList().forEach { m ->
+            if (!m.tick()) releaseMatch(m)
+        }
+        enforceBounds()
+    }
+
+    private fun maybeStartQueueMatch() {
+        val srv = server ?: return
+        if (queue.isEmpty()) return
+        if (matches.size >= HhppsConfig.maxConcurrentMatches.get()) return
+        if ((allocator?.freeCount() ?: 0) <= 0) return
+        val minPlayers = HhppsConfig.matchMinPlayers.get()
+        if (queue.size < minPlayers) return
+
+        // seats we will actually fill: current queue players (bots fill in P1b)
+        val neededSeats = queue.size.coerceAtMost(rules().totalPlayers)
+
+        val preferred = HashMap<String, Int>()
+        queue.values.filterNotNull().forEach { id -> preferred[id] = (preferred[id] ?: 0) + 1 }
+
+        val perMap = HhppsConfig.instancesPerMap.get()
+        val freeSlots = HashMap<String, Int>()
+        val entries = MapCatalog.all().map { m ->
+            freeSlots[m.id] = (perMap - matches.count { it.metadata.id == m.id }).coerceAtLeast(0)
+            MapPriorityResolver.MapEntry(m.id, m.priority)
+        }
+        val selection = MapPriorityResolver.select(
+            candidates = entries,
+            preferred = preferred,
+            freeSlots = freeSlots,
+            neededSlots = 1,
+            serverCapacityOk = (allocator?.freeCount() ?: 0) > 0 && matches.size < HhppsConfig.maxConcurrentMatches.get(),
+        ) ?: return
+
+        val map = MapCatalog.get(selection.map.id) ?: return
+        val players = queue.keys.toList().take(neededSeats).mapNotNull { srv.playerList.getPlayer(it) }
+        if (players.size < minPlayers) return
+        startMatch(map, players, rules())
+    }
+
+    fun startMatch(map: MapMetadata, players: List<ServerPlayer>, matchRules: MatchRules): MatchInstance? {
+        val srv = server ?: return null
+        val dim = allocator?.acquire() ?: run {
+            LOGGER.warn("no free match dimension; cannot start match")
+            return null
+        }
+        val level = srv.getLevel(dim) ?: run {
+            LOGGER.error("match dimension {} is missing (datapack not loaded?)", dim.location())
+            allocator?.release(dim)
+            return null
+        }
+        val instance = MatchInstance(map, dim, matchRules)
+        players.forEachIndexed { i, p -> instance.addPlayer(p, i) }
+        players.forEach { p ->
+            queue.remove(p.uuid)
+            playerMatch[p.uuid] = instance
+        }
+        try {
+            instance.begin(level)
+        } catch (t: Throwable) {
+            LOGGER.error("match {} failed to start", map.id, t)
+            players.forEach { playerMatch.remove(it.uuid) }
+            allocator?.release(dim)
+            return null
+        }
+        matches += instance
+        sendOverlay(instance, false, "")
+        LOGGER.info("match started: map={} dim={} players={}", map.id, dim.location(), players.size)
+        return instance
+    }
+
+    fun endMatch(instance: MatchInstance) {
+        instance.forceEnd()
+        instance.tick() // drive ENDING -> DEAD immediately
+        if (instance.state == MatchState.DEAD) releaseMatch(instance)
+    }
+
+    fun endAll() {
+        matches.toList().forEach { endMatch(it) }
+    }
+
+    private fun releaseMatch(instance: MatchInstance) {
+        matches.remove(instance)
+        instance.allPlayers.forEach { playerMatch.remove(it) }
+        allocator?.release(instance.dimension)
+        LOGGER.info("match released: dim={}", instance.dimension.location())
+    }
+
+    private fun enforceBounds() {
+        val srv = server ?: return
+        for (m in matches) {
+            val lvl = m.level ?: continue
+            for (uuid in m.allPlayers) {
+                val p = srv.playerList.getPlayer(uuid) ?: continue
+                if (p.level() !== lvl) continue
+                if (m.inBounds(p.x, p.y, p.z)) continue
+                p.sendSystemMessage(Component.literal("你已离开地图边界，已传送回出生点"))
+                m.teleportToTeamSpawn(p)
+            }
+        }
+    }
+
+    // ---- dev helpers ----
+
+    fun debugStart(s: MinecraftServer, mapId: String?, secondsOverride: Int?, sourcePlayer: ServerPlayer?): Boolean {
+        val map = mapId?.let { MapCatalog.get(it) } ?: MapCatalog.all().firstOrNull() ?: return false
+        val base = rules()
+        val custom = if (secondsOverride != null) base.copy(timeLimitSeconds = secondsOverride.coerceIn(5, 3600)) else base
+        val players = listOfNotNull(sourcePlayer)
+        return startMatch(map, players, custom) != null
+    }
+
+    fun sendOverlay(instance: MatchInstance, show: Boolean, text: String) {
+        val srv = server ?: return
+        val payload = HhppsPackets.LoadingOverlayPayload(show, text)
+        for (uuid in instance.allPlayers) {
+            srv.playerList.getPlayer(uuid)?.let { p ->
+                PacketDistributor.sendToPlayer(p, payload)
+            }
+        }
+    }
+}

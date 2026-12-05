@@ -12,7 +12,11 @@
 | 语言 | **Kotlin 2.4.21** | Kotlin Gradle Plugin；与运行时库版本对齐 |
 | Kotlin 运行时 | **Kotlin for Forge (KFF) 5.13.0** | 用户端必装库 mod（内置 kotlin-stdlib 2.4.21） |
 | 构建 | ModDevGradle **2.0.149** + Gradle **8.14.5** | `./gradlew build` |
-| TACZ | **1.21.1-1.2.0**（NeoForge） | 已核实源码：`GunItemBuilder.putAttachment`、`IGun.installAttachment`、`minecraft:custom_data` |
+| TACZ | **1.21.1-1.2.0-hotfix**（NeoForge 正式版） | 已核实源码：`GunItemBuilder.putAttachment`、`IGun.installAttachment`、`minecraft:custom_data`；mod 自报版本 `1.2.0-hotfix` |
+| [TACZ] LesRaisins Tactical Equipements | **0.4.4**（官方 NeoForge 1.21.1） | 要求 TACZ `[1.2.0-hotfix,1.3)`、NeoForge `[21.1.233,)`；Hhpps 依赖声明为 optional |
+| TaCZ Tweaks | **3.0.0-alpha.12+1.21.1-neoforge**（alpha 通道） | 破坏方块的责任方（2.2.4）；要求 YACL `[3.8.2+1.21.1-neoforge,)`、TACZ `[1.2.0,1.2.1)`、NeoForge `[21.1.219,)` |
+| TacZ: Caliber Ammo | **0.5.1**（CurseForge，NeoForge 1.21.1） | 弹药口径系统重做；`tacz_caliber_ammo-neoforge-0.5.1+1.21.1.jar` |
+| YACL (YetAnotherConfigLib) | **3.8.2+1.21.1-neoforge** | TaCZ Tweaks 的前置（需要在客户端/服务器都装） |
 | ParCool | **1.21.1-4.0.2.0** | 注意：1.21.1 版依赖 Curios API |
 | Xaero's Minimap | **26.6.0**（`neoforge-1.21.1-26.6.0`） | client-only |
 | Xaero's World Map | 26.x（与上同代） | 待随 Minimap 一并锁版 |
@@ -35,7 +39,7 @@
 | 2.2.1 | 原版 **structure template**（.nbt，可含拼图方块） | 自研 NBT 模板加载 + `JigsawAssembler`（按 metadata 声明的拼图链接确定性装配，不做随机拼图） |
 | 2.2.2 | metadata schema 由我设计 | 见 `docs/schemas.md` §1；地图目录 `config/hhpps/maps/<id>.json` + `config/hhpps/nbt/map/<piece>.nbt` |
 | 2.2.3 | **A：预注册空维度** | datapack 注册 `hhpps:match_1..match_N`（Spawn 平台、空白世界），结构运行时放置；销毁=整区域 replay + 清实体 + 维度留作下一场复用 |
-| 2.2.4 | 允许枪械/爆炸破坏方块（额外 mod 实现） | `MatchWorldProtection`：破坏/爆炸校验"在对局者 + 在本图 bounds 内 + 该区域允许"；注意：**需你告知那个"额外 mod"的名称**以便挂兼容钩子；未知默认按通用 NeoForge 事件（`BlockEvent.BreakEvent`/`ExplosionEvent`）过滤 |
+| 2.2.4 | 允许枪械/爆炸破坏方块，由 **TaCZ Tweaks** 实现（2.2.4 补充确认） | `MatchWorldProtection` 现为：对局内禁用玩家手动破坏/放置（P1a），爆炸清空 block list；P2/P5 接入 tweaks 破坏通道后按 metadata `breakableRegions` 放行，对局结束结构重放复位 |
 | 2.2.5 | 整区域结构重放 + 白名单外实体清理 | `StructureReplayer.restore(region)`；实体清理白名单：对局玩家、bot、地图允许的装饰实体 |
 | 2.2.6 | 加载期间 spectator 黑屏提示 | `S2C LoadingOverlayPayload`（黑底 + 进度文字），加载完成回收 |
 | 2.3.1 | 评分：候选点对所有敌人 LOS 不可见（硬过滤）+ 尽量靠近敌方 + 尽量靠近我方 | `score = w_enemy * d(minEnemy) + w_ally * d(minAlly)`，权重可配（默认 0.4/0.6，队友权重更高） |
@@ -75,7 +79,7 @@
 1. **2.8 语音细节**（PV 部署层级 / 是否保留 proximity / 频道 UI 需求）。
 2. **对局胜负规则**：默认"单队 75 淘汰或 10 分钟先到"，是否改？
 3. **2.6.0 弹药经济**：默认"有限备弹（TACZ 弹药物品）+ 补给包补满"，解锁默认全开。
-4. **"额外破坏 mod"名称**：需挂钩子（`2.2.4`）。
+4. ~~"额外破坏 mod"名称~~ → 已确认：TaCZ Tweaks（依赖 YACL）。
 5. **磁偏转语义**：按"受击即减值、只降不升"实现；若你要"受击 +10% 反向增长"，一个配置开关即可。
 6. **枪械等级单位链最终确认**：我按 10 点=1 级、100 级=1 三角、1000 三角=1 六角星（即 1 六角星=10^6 点，上限 10^4 六角星=10^10 点）实现；`Long` 存储、UI 三计数器独立展示。
 7. **地图基准样例**：给我 1 张 `.nbt` + 出生点/边界信息，我据此校正 metadata schema。

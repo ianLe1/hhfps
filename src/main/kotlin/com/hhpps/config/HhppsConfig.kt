@@ -47,5 +47,33 @@ object HhppsConfig {
     val progressionDbPassword: ModConfigSpec.ConfigValue<String> = builder
         .define("progression.db_password", "")
 
+    /** Comma separated match dimension ids (registered by the datapack). */
+    val matchDimensionIds: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Comma separated match dimension ids (registered by the datapack).")
+        .define(
+            "match.dimension_ids",
+            "hhpps:match_1,hhpps:match_2,hhpps:match_3,hhpps:match_4,hhpps:match_5,hhpps:match_6,hhpps:match_7,hhpps:match_8",
+        )
+
+    /** TDM team score limit. */
+    val matchScoreLimit: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("TDM team score limit.")
+        .defineInRange("match.score_limit", 75, 1, 10000)
+
+    /** TDM time limit in minutes. */
+    val matchTimeLimitMinutes: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("TDM time limit in minutes.")
+        .defineInRange("match.time_limit_minutes", 10, 1, 120)
+
+    /** Players required before the queue starts a match (1 for dev). */
+    val matchMinPlayers: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Players required before the queue starts a match (1 for dev).")
+        .defineInRange("match.min_players", 1, 1, 15)
+
+    /** Max concurrent match instances per map. */
+    val instancesPerMap: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Max concurrent match instances per map.")
+        .defineInRange("match.instances_per_map", 1, 1, 8)
+
     val SPEC: ModConfigSpec = builder.build()
 }

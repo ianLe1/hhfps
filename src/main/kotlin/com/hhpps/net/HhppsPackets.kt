@@ -46,6 +46,19 @@ object HhppsPackets {
                 }
             },
         )
+
+        registrar.playToClient(
+            LoadingOverlayPayload.TYPE,
+            LoadingOverlayPayload.STREAM_CODEC,
+            object : IPayloadHandler<LoadingOverlayPayload> {
+                override fun handle(
+                    payload: LoadingOverlayPayload,
+                    context: net.neoforged.neoforge.network.handling.IPayloadContext,
+                ) {
+                    com.hhpps.client.ClientState.loadingOverlayText = if (payload.show) payload.text else null
+                }
+            },
+        )
     }
 
     /** S2C: coarse match lifecycle state broadcast (P1 expands this into a full snapshot). */
@@ -58,6 +71,23 @@ object HhppsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, MatchStatePayload> =
                 StreamCodec.composite(ByteBufCodecs.VAR_INT, MatchStatePayload::state, ::MatchStatePayload)
+        }
+    }
+
+    /** S2C: loading overlay (black screen + text) during match preparation (decision 2.2.6). */
+    class LoadingOverlayPayload(val show: Boolean, val text: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<LoadingOverlayPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<LoadingOverlayPayload> =
+                CustomPacketPayload.Type(HhppsConstants.id("loading_overlay"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, LoadingOverlayPayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.BOOL, LoadingOverlayPayload::show,
+                    ByteBufCodecs.STRING_UTF8, LoadingOverlayPayload::text,
+                    ::LoadingOverlayPayload,
+                )
         }
     }
 

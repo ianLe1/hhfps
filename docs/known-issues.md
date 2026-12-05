@@ -103,3 +103,13 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   `syncDevMods`（自动把 `libs/*.jar` 复制到 `run/mods/`，`runServer/runClient` 会先执行）。
 - 资产首次下载慢：`./gradlew downloadAssets`（或先用 `tools/prefetch-assets.py` 走 BMCLAPI 预取）。
 - 国内网络：`:core` 与根工程 Central 依赖已配置阿里云镜像；`maven.neoforged.net` 需要网络可达。
+
+## 2026-12-05 P1a 联调备注
+
+- `HHPP_SELFTEST=true ./gradlew runServer`：无头自检（自动开一局 12s 调试对局→结束→关服），
+  已验证 `match started -> released -> stop` 全链路（`:match_1` 维度、demo 竞技场构建/清理、状态机）。
+- 全量联调加载通过：TACZ 1.2.0-hotfix + lrtactical 0.4.4 + TaCZ Tweaks 3.0.0-alpha.12 + Caliber Ammo 0.5.1 + YACL 3.8.2。
+- 日志中的 `Attempted to load class net/minecraft/client/Minecraft for invalid dist DEDICATED_SERVER`
+  为 dev 环境第三方 addon 客户端 mixin 引用被 RuntimeDistCleaner 拦截，属无害警告（不影响专用服务器）。
+- TaCZ Tweaks 的 1.21.1 仅 alpha 通道；mods.toml 中其依赖版本门限为 `[3.0.0-alpha,)`。
+- `:core` 源码已并入 mod sourceSet（dev 类加载问题修复），`:core` 模块保留用于离线单测。
