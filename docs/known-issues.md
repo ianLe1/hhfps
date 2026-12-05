@@ -195,3 +195,17 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   传短路径会 `Failed to load texture: hhfps:gui/menu_bg`（注意 ResourceManager 查得到但
   TextureManager 加载失败，容易误判）。
 - 退出/设置等通过导航页签；ESC 不再关闭主界面（`onClose` 置空）。
+
+## 2026-12-05 P1b：3D 干员 / 地图池排序 / 响应式布局
+
+- 干员改为**真 3D 玩家模型**：不再依赖 EntityRenderDispatcher（标题无世界会失败），
+  改为烘焙 `PlayerModel`（`ModelLayers.PLAYER`）+ `renderToBuffer` + 皮肤贴图，
+  标题界面与游戏内大厅都用同一套 3D 渲染；日志 `operator 3D model active (PlayerModel)`。
+- 地图改为**按优先级排名的地图池展示**（不提供玩家选图）：匹配服务 status 返回 `maps`
+  （优先级顺序），主菜单/大厅列表展示；排队不再携带 preferredMap。
+- 主菜单改为响应式布局：默认窗口 854x480 下卡片纵向堆叠、干员栏精简（760px+ 显示），
+  避免重叠；底部状态栏上移，地址输入框不再压住底栏。
+- 「开始匹配」在服务端未启动时会立即显示 `匹配服务不可用（服务器未启动或端口不通）`；
+  服务器运行下 HTTP 排队可用。
+- 关键 API 备忘：`GuiGraphics.blit` 需完整资源路径（textures/... .png）；
+  `Screen.renderBackground` 在无世界时会画模糊全景（必须 override 置空）。

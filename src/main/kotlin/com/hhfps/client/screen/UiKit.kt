@@ -25,6 +25,10 @@ object UiKit {
     val TEXT_DARK = 0xFF101010.toInt()
 
     fun background(g: GuiGraphics, width: Int, height: Int) {
+        MenuFrames.currentFrame()?.let { (id, size) ->
+            g.blit(id, 0, 0, width, height, 0f, 0f, size.first, size.second, size.first, size.second)
+            return
+        }
         if (bgMode == 0) {
             val present = runCatching {
                 Minecraft.getInstance().resourceManager.getResource(BG).isPresent
@@ -173,6 +177,14 @@ object UiKit {
         g.fill(x, y, x + w, y + 20, 0x55101418)
         g.fill(x + 8, y + 7, x + 14, y + 13, dotColor)
         g.drawString(font, text, x + 20, y + 6, WHITE, false)
+    }
+
+    fun click() {
+        runCatching {
+            Minecraft.getInstance().soundManager.play(
+                net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0f),
+            )
+        }
     }
 
     fun playerName(): String = Minecraft.getInstance().user.name

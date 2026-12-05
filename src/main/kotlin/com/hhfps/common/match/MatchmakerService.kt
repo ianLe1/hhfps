@@ -210,25 +210,32 @@ object MatchmakerService {
 
     private fun queueSize(): Int = synchronized(lock) { queue.size }
 
+    /** Ordered map pool for display (priority order, highest first). */
+    private fun mapPoolString(): String = MapCatalog.all().joinToString("\n") { "${it.id}|${it.displayName}" }
+
     private fun statusJson(name: String): Map<String, Any?> = synchronized(lock) {
+        val maps = mapPoolString()
         val pa = pendingByName[name]
         when {
             pa != null -> mapOf(
                 "phase" to "ASSIGNED",
                 "queueSize" to queue.size,
                 "map" to pa.map.id,
+                "maps" to maps,
                 "message" to "匹配成功，正在连接服务器…",
             )
             queue.containsKey(name) -> mapOf(
                 "phase" to "QUEUED",
                 "queueSize" to queue.size,
                 "map" to queue[name]?.preferredMap.orEmpty(),
+                "maps" to maps,
                 "message" to "排队中（${queue.size} 人）",
             )
             else -> mapOf(
                 "phase" to "IDLE",
                 "queueSize" to queue.size,
                 "map" to "",
+                "maps" to maps,
                 "message" to "未匹配",
             )
         }

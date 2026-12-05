@@ -21,10 +21,11 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
 
     private lateinit var addressBox: EditBox
     private var selectedTab = 0
-    private var mapIndex = 0
     private var hoverStart = false
-    private var hoverMap = false
     private var hoverNav = -1
+    private var tabAnimFrom = 0
+    private var tabAnimTo = 0
+    private var tabAnimStart = 0L
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -34,11 +35,30 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
 
     private var startRect = Rect(0, 0, 0, 0)
     private var mapRect = Rect(0, 0, 0, 0)
+    private var modeRect = Rect(0, 0, 0, 0)
 
-    private fun mapOptions(): List<String> =
-        HhfpsClientConfig.mapOptions.get().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-
-    private fun selectedMap(): String = mapOptions().getOrElse(mapIndex) { "" }
+    /** Responsive layout: cards stack vertically on narrow windows; operator panel is hidden below 1150px. */
+    private fun computeLayout() {
+        val contentX = 272
+        val opW = when {
+            width >= 1150 -> 288
+            width >= 760 -> 200
+            else -> 0
+        }
+        val opX = if (opW > 0) width - opW - 28 else width
+        val contentRight = if (opW > 0) opX - 16 else width - 40
+        val cw = (contentRight - contentX).coerceAtLeast(180)
+        val cardTop = 162
+        if (cw >= 470) {
+            modeRect = Rect(contentX, cardTop, 220, 76)
+            mapRect = Rect(contentX + 236, cardTop, (cw - 236).coerceAtLeast(200), 76)
+            startRect = Rect(contentX, cardTop + 98, cw.coerceAtMost(420), 64)
+        } else {
+            modeRect = Rect(contentX, cardTop, cw, 76)
+            mapRect = Rect(contentX, cardTop + 88, cw, 76)
+            startRect = Rect(contentX, cardTop + 186, cw.coerceAtMost(420), 64)
+        }
+    }
 
     private fun navRect(index: Int): Rect {
         val x = 28
@@ -47,26 +67,32 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     }
 
     override fun init() {
-        addressBox = EditBox(font, 272, height - 94, 280, 18, Component.literal("服务器地址"))
+        computeLayout()
+        val aw = (width - 272 - 40).coerceIn(120, 280)
+        addressBox = EditBox(font, 272, height - 72, aw, 18, Component.literal("服务器地址"))
         addressBox.setMaxLength(128)
         addressBox.value = HhfpsClientConfig.serverAddress.get()
         addRenderableWidget(addressBox)
-
-        startRect = Rect(272, 100 + 160, 420, 64)
-        mapRect = Rect(272 + 236, 100 + 62, 300, 76)
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         UiKit.background(guiGraphics, width, height)
+        computeLayout()
         val t = Util.getMillis()
 
         drawTopBar(guiGraphics)
         drawNav(guiGraphics, mouseX, mouseY)
+        val animT = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
+        val slide = ((1f - animT) * 10).toInt()
+        val contentPose = guiGraphics.pose()
+        contentPose.pushPose()
+        contentPose.translate(0.0, slide.toDouble(), 0.0)
         when (selectedTab) {
             0 -> drawMatchmaking(guiGraphics, mouseX, mouseY, t)
             else -> drawComingSoon(guiGraphics)
         }
-        drawOperator(guiGraphics, t)
+        contentPose.popPose()
+        if (width >= 760) drawOperator(guiGraphics, t, partialTick)
         drawBottomBar(guiGraphics)
         super.render(guiGraphics, mouseX, mouseY, partialTick)
     }
@@ -92,13 +118,18 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             val active = i == selectedTab
             if (active) {
                 g.fill(r.x, r.y, r.right(), r.bottom(), 0x26FFFFFF)
-                g.fill(r.x, r.y, r.x + 4, r.bottom(), UiKit.ORANGE)
             } else if (hovered) {
                 g.fill(r.x, r.y, r.right(), r.bottom(), 0x14FFFFFF)
             }
             g.drawString(font, labels[i], r.x + 16, r.y + 9, if (active) UiKit.WHITE else UiKit.FAINT, false)
             g.drawString(font, subs[i], r.x + 16, r.y + 26, if (active) UiKit.DIM else 0x44A0A8B4, false)
         }
+        // sliding active indicator
+        val at = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
+        val fromY = navRect(tabAnimFrom).y.toFloat()
+        val toY = navRect(tabAnimTo).y.toFloat()
+        val barY = (fromY + (toY - fromY) * at).toInt()
+        g.fill(28, barY, 32, barY + 46, UiKit.ORANGE)
     }
 
     private fun drawMatchmaking(g: GuiGraphics, mouseX: Int, mouseY: Int, t: Long) {
@@ -109,21 +140,27 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.accentUnderline(g, x, y + 44, 96)
 
         // mode card
-        g.fill(x, y + 62, x + 220, y + 138, 0x8C0C1016.toInt())
-        g.fill(x, y + 62, x + 220, y + 65, 0x44FFFFFF)
-        UiKit.smallLabel(g, font, "模式 MODE", x + 12, y + 74, UiKit.DIM)
-        g.drawString(font, "团队死斗", x + 12, y + 92, UiKit.WHITE, false)
-        UiKit.smallLabel(g, font, "TEAM DEATHMATCH · 5 队", x + 12, y + 114, UiKit.DIM)
+        val mr = modeRect
+        g.fill(mr.x, mr.y, mr.right(), mr.bottom(), 0x8C0C1016.toInt())
+        g.fill(mr.x, mr.y, mr.right(), mr.y + 3, 0x44FFFFFF)
+        UiKit.smallLabel(g, font, "模式 MODE", mr.x + 12, mr.y + 12, UiKit.DIM)
+        g.drawString(font, "团队死斗", mr.x + 12, mr.y + 30, UiKit.WHITE, false)
+        UiKit.smallLabel(g, font, "TEAM DEATHMATCH · 5 队", mr.x + 12, mr.y + 52, UiKit.DIM)
 
-        // map card
-        hoverMap = mapRect.contains(mouseX, mouseY)
-        g.fill(mapRect.x, mapRect.y, mapRect.right(), mapRect.bottom(), 0x8C0C1016.toInt())
-        g.fill(mapRect.x, mapRect.y, mapRect.right(), mapRect.y + 3, if (hoverMap) UiKit.ORANGE else 0x44FFFFFF)
-        UiKit.smallLabel(g, font, "地图 MAP（点击切换）", mapRect.x + 12, mapRect.y + 12, UiKit.DIM)
-        val mapName = mapOptions().getOrNull(mapIndex)?.ifBlank { "自动选择" } ?: "自动选择"
-        g.drawString(font, "« $mapName »", mapRect.x + 12, mapRect.y + 32, if (hoverMap) UiKit.ORANGE else UiKit.WHITE, false)
-        val pref = HhfpsClientConfig.preferredMap.get()
-        UiKit.smallLabel(g, font, "上次选择: " + pref.ifBlank { "无" }, mapRect.x + 12, mapRect.y + 54, UiKit.DIM)
+        // map pool: priority order, display only (players do not pick maps)
+        val rr = mapRect
+        g.fill(rr.x, rr.y, rr.right(), rr.bottom(), 0x8C0C1016.toInt())
+        g.fill(rr.x, rr.y, rr.right(), rr.y + 3, 0x44FFFFFF)
+        UiKit.smallLabel(g, font, "地图池 MAP POOL（按优先级排序）", rr.x + 12, rr.y + 10, UiKit.DIM)
+        val pool = MatchmakerClient.mapEntries()
+        if (pool.isEmpty()) {
+            UiKit.smallLabel(g, font, "连接匹配服务后加载…", rr.x + 12, rr.y + 28, UiKit.FAINT)
+        } else {
+            pool.take(4).forEachIndexed { i, e ->
+                val line = "%02d  %s".format(i + 1, e.second)
+                g.drawString(font, line, rr.x + 12, rr.y + 28 + i * 11, if (i == 0) UiKit.ORANGE else UiKit.WHITE, false)
+            }
+        }
 
         drawStartButton(g, mouseX, mouseY, t)
 
@@ -134,12 +171,11 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             MatchmakerClient.Phase.QUEUED -> 0xFF4CD964.toInt()
             else -> 0xFF5A626B.toInt()
         }
-        g.fill(x + 2, startRect.bottom() + 22, x + 10, startRect.bottom() + 30, dot)
-        val msg = MatchmakerClient.message.ifBlank { "未匹配 · 匹配在服务器外完成，成功后自动连接" }
-        UiKit.smallLabel(g, font, msg, x + 18, startRect.bottom() + 22, UiKit.DIM)
+        g.fill(x + 2, startRect.bottom() + 20, x + 10, startRect.bottom() + 28, dot)
+        val msg = MatchmakerClient.message.ifBlank { "未匹配 · 服务器外匹配，成功后自动连接" }
+        UiKit.smallLabel(g, font, msg, x + 18, startRect.bottom() + 20, UiKit.DIM)
 
-        UiKit.smallLabel(g, font, "服务器地址 SERVER（匹配成功后自动连接）", x, height - 116, UiKit.DIM)
-
+        UiKit.smallLabel(g, font, "服务器地址 SERVER", x, height - 82, UiKit.DIM)
         if (selectedTab == 0) addressBox.visible = true
     }
 
@@ -170,8 +206,9 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.smallLabel(g, font, "COMING SOON · 该页面将在后续版本开放", x, 190, UiKit.DIM)
     }
 
-    private fun drawOperator(g: GuiGraphics, t: Long) {
-        val pw = 288
+    private fun drawOperator(g: GuiGraphics, t: Long, tickDelta: Float) {
+        if (width < 760) return
+        val pw = if (width >= 1150) 288 else 200
         val px = width - pw - 28
         val py = 100
         val ph = height - py - 80
@@ -179,34 +216,37 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         g.drawString(font, "OPERATOR", px + 16, py + 16, UiKit.ORANGE, false)
         g.drawString(font, "干员展示", px + 16 + font.width("OPERATOR") + 12, py + 16, UiKit.DIM, false)
 
-        val sway = (kotlin.math.sin(t / 900.0) * 3.0).toInt()
         val cx = px + pw / 2
-        val top = py + 44 + sway
-        UiKit.character(g, cx, top, 5.2f)
+        val modelH = ((ph - 190).coerceAtLeast(96)).coerceAtMost(210)
+        val feetY = py + 42 + modelH
+        val yaw = 16f + (kotlin.math.sin(t / 1800.0) * 7.0).toFloat()
+        OperatorRenderer.render(g, cx, feetY, modelH, tickDelta, yaw)
 
         val name = Minecraft.getInstance().user.name
-        g.drawCenteredString(font, name, cx, top + 208, UiKit.WHITE)
-        g.drawCenteredString(font, "READY · 待命", cx, top + 224, UiKit.ORANGE)
+        g.drawCenteredString(font, name, cx, feetY + 8, UiKit.WHITE)
+        g.drawCenteredString(font, "READY · 待命", cx, feetY + 24, UiKit.ORANGE)
 
-        val statsY = top + 256
+        val statsY = py + ph - 92
         UiKit.statBar(g, font, px + 20, statsY, pw - 40, "机动", 0.72f)
         UiKit.statBar(g, font, px + 20, statsY + 16, pw - 40, "火力", 0.88f)
         UiKit.statBar(g, font, px + 20, statsY + 32, pw - 40, "防护", 0.64f)
-
-        UiKit.rifle(g, px + 40, py + ph - 66, 1.4f)
-        g.drawString(font, "TACZ · 军械库就绪", px + 16, py + ph - 24, UiKit.DIM, false)
+        UiKit.rifle(g, px + 90, py + ph - 34, 1.1f)
     }
 
     private fun drawBottomBar(g: GuiGraphics) {
-        val y = height - 44
+        val y = height - 28
         g.fill(0, y, width, height, 0xD0080A0E.toInt())
         g.fill(0, y, width, y + 2, 0x33FFFFFF)
         val queueText = "队列 " + MatchmakerClient.queueSize + " 人"
-        UiKit.pill(g, 28, y + 12, queueText, font)
-        val hint = "匹配在服务器之外完成 · 成功后自动连接 · 对局中按 M 打开面板"
-        g.drawString(font, hint, width / 2 - font.width(hint) / 2, y + 18, UiKit.FAINT, false)
+        UiKit.pill(g, 28, y + 4, queueText, font)
+        val hint = "服务器外匹配 · 成功后自动连接 · 对局中按 M"
+        g.drawString(font, hint, width / 2 - font.width(hint) / 2, y + 8, UiKit.FAINT, false)
         val url = "MATCHMAKER · " + MatchmakerClient.baseUrl()
-        g.drawString(font, url, width - 28 - font.width(url), y + 18, UiKit.FAINT, false)
+        if (width >= 900) g.drawString(font, url, width - 28 - font.width(url), y + 8, UiKit.FAINT, false)
+    }
+
+    // draw our own backdrop; skip vanilla panorama/blur (ModernUI would blur the whole UI)
+    override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
     }
 
     // ---- interaction ----
@@ -218,6 +258,10 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         if (button == 0) {
             for (i in 0 until 5) {
                 if (navRect(i).contains(x, y)) {
+                    UiKit.click()
+                    tabAnimFrom = tabAnimTo
+                    tabAnimTo = i
+                    tabAnimStart = Util.getMillis()
                     when (i) {
                         0 -> selectedTab = 0
                         1, 2 -> selectedTab = i
@@ -228,12 +272,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 }
             }
             if (selectedTab == 0) {
-                if (startRect.contains(x, y)) { onStartMatch(); return true }
-                if (mapRect.contains(x, y)) {
-                    if (mapOptions().isNotEmpty()) mapIndex = (mapIndex + 1) % mapOptions().size
-                    HhfpsClientConfig.preferredMap.set(selectedMap())
-                    return true
-                }
+                if (startRect.contains(x, y)) { UiKit.click(); onStartMatch(); return true }
             }
         }
         return false
@@ -243,7 +282,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val name = Minecraft.getInstance().user.name
         when (MatchmakerClient.phase) {
             MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
-            MatchmakerClient.Phase.IDLE -> MatchmakerClient.join(name, selectedMap())
+            MatchmakerClient.Phase.IDLE -> MatchmakerClient.join(name, "")
         }
     }
 

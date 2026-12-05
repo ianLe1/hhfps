@@ -2,7 +2,6 @@ package com.hhfps.client.screen
 
 import com.hhfps.client.ClientState
 import com.hhfps.client.MatchUi
-import com.hhfps.config.HhfpsClientConfig
 import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
@@ -25,23 +24,12 @@ class MatchMenuScreen : Screen(Component.literal("HHFPS 对局大厅")) {
     private var startRect = Rect(0, 0, 0, 0)
     private var backRect = Rect(0, 0, 0, 0)
     private var closeRect = Rect(0, 0, 0, 0)
-    private var mapRect = Rect(0, 0, 0, 0)
-    private var mapIndex = 0
-
-    private fun mapEntries(): List<Pair<String, String>> = MatchUi.mapEntries()
-
-    private fun selectedMap(): String {
-        val entries = mapEntries()
-        return entries.getOrNull(mapIndex)?.first ?: HhfpsClientConfig.preferredMap.get()
-    }
-
     override fun init() {
         val cx = 52
         val top = height / 2 - 150
         startRect = Rect(cx, top + 232, 340, 60)
         backRect = Rect(cx, top + 306, 165, 26)
         closeRect = Rect(width - 46, 24, 30, 20)
-        mapRect = Rect(cx + 110, top + 118, 260, 20)
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -79,9 +67,11 @@ class MatchMenuScreen : Screen(Component.literal("HHFPS 对局大厅")) {
         guiGraphics.drawString(font, "$queue 人", cx + 110, top + 90, UiKit.WHITE, false)
         UiKit.smallLabel(guiGraphics, font, "状态", cx, top + 116, UiKit.DIM)
         guiGraphics.drawString(font, state, cx + 110, top + 116, if (state == "排队中") UiKit.ORANGE else UiKit.WHITE, false)
-        UiKit.smallLabel(guiGraphics, font, "地图", cx, top + 142, UiKit.DIM)
-        val mapName = mapEntries().firstOrNull { it.first == selectedMap() }?.second ?: selectedMap().ifBlank { "自动选择" }
-        guiGraphics.drawString(font, "« $mapName »", cx + 110, top + 142, if (mapRect.contains(mouseX, mouseY)) UiKit.ORANGE else UiKit.WHITE, false)
+        UiKit.smallLabel(guiGraphics, font, "地图池", cx, top + 142, UiKit.DIM)
+        val pool = (status?.maps ?: "").split('\n').mapNotNull { line ->
+            line.split('|', limit = 2).getOrNull(1)?.ifBlank { line }
+        }.take(3)
+        guiGraphics.drawString(font, if (pool.isEmpty()) "连接后加载" else pool.joinToString(" / "), cx + 110, top + 142, UiKit.WHITE, false)
         UiKit.smallLabel(guiGraphics, font, "M 切换面板 · 直连进服会显示此大厅", cx, top + 170, UiKit.FAINT)
 
         // primary button
@@ -99,11 +89,13 @@ class MatchMenuScreen : Screen(Component.literal("HHFPS 对局大厅")) {
         val py = height / 2 - 130
         UiKit.panel(guiGraphics, px, py, pw, 300, accent = true)
         guiGraphics.drawString(font, "OPERATOR", px + 16, py + 16, UiKit.ORANGE, false)
-        val sway = (kotlin.math.sin(t / 900.0) * 2.5).toInt()
-        UiKit.character(guiGraphics, px + pw / 2, py + 48 + sway, 4.0f)
-        guiGraphics.drawCenteredString(font, Minecraft.getInstance().user.name, px + pw / 2, py + 218, UiKit.WHITE)
-        guiGraphics.drawCenteredString(font, if (ClientState.inMatch) "对局中" else "准备中", px + pw / 2, py + 234, UiKit.ORANGE)
-        UiKit.rifle(guiGraphics, px + 46, py + 262, 1.0f)
+        val modelH = ((300 - 120).coerceAtLeast(90)).coerceAtMost(150)
+        val feetY = py + 40 + modelH
+        val yaw = 14f + (kotlin.math.sin(t / 1800.0) * 6.0).toFloat()
+        OperatorRenderer.render(guiGraphics, px + pw / 2, feetY, modelH, partialTick, yaw)
+        guiGraphics.drawCenteredString(font, Minecraft.getInstance().user.name, px + pw / 2, feetY + 6, UiKit.WHITE)
+        guiGraphics.drawCenteredString(font, if (ClientState.inMatch) "对局中" else "准备中", px + pw / 2, feetY + 20, UiKit.ORANGE)
+        UiKit.rifle(guiGraphics, px + 84, py + 262, 1.0f)
 
         super.render(guiGraphics, mouseX, mouseY, partialTick)
     }
@@ -126,17 +118,13 @@ class MatchMenuScreen : Screen(Component.literal("HHFPS 对局大厅")) {
         val y = mouseY.toInt()
         if (button == 0) {
             if (startRect.contains(x, y)) {
+                UiKit.click()
                 val status = MatchUi.lastStatus
-                MatchUi.sendQueueAction(if (status?.inQueue == true) "leave" else "join", selectedMap())
+                MatchUi.sendQueueAction(if (status?.inQueue == true) "leave" else "join", "")
                 return true
             }
-            if (backRect.contains(x, y)) { Minecraft.getInstance().disconnect(); return true }
-            if (closeRect.contains(x, y)) { onClose(); return true }
-            if (mapRect.contains(x, y)) {
-                val entries = mapEntries()
-                if (entries.isNotEmpty()) mapIndex = (mapIndex + 1) % entries.size
-                return true
-            }
+            if (backRect.contains(x, y)) { UiKit.click(); Minecraft.getInstance().disconnect(); return true }
+            if (closeRect.contains(x, y)) { UiKit.click(); onClose(); return true }
         }
         return false
     }

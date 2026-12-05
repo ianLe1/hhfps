@@ -31,6 +31,10 @@ object MatchmakerClient {
     @Volatile
     var map: String = ""
 
+    /** Ordered map pool ("id|name" lines, highest priority first). */
+    @Volatile
+    var maps: String = ""
+
     @Volatile
     var message: String = ""
 
@@ -45,6 +49,7 @@ object MatchmakerClient {
         runCatching { HhfpsClientConfig.matchmakerUrl.get() }.getOrDefault("http://localhost:8081").trimEnd('/')
 
     fun join(name: String, preferredMap: String) {
+        message = "正在连接匹配服务…"
         post("/hhfps/queue", gson.toJson(mapOf("name" to name, "preferredMap" to preferredMap)))
     }
 
@@ -74,6 +79,13 @@ object MatchmakerClient {
         map = ""
     }
 
+    /** Ordered map pool entries from the server status. */
+    fun mapEntries(): List<Pair<String, String>> =
+        (maps.ifBlank { "" }).split('\n').mapNotNull { line ->
+            val parts = line.split('|', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }
+
     private fun post(path: String, body: String) {
         if (busy) return
         busy = true
@@ -86,6 +98,8 @@ object MatchmakerClient {
             .thenAccept { resp -> applyStatus(resp.body()) }
             .exceptionally {
                 LOGGER.warn("matchmaker request failed: {}", it.message)
+                phase = Phase.IDLE
+                message = "匹配服务不可用（服务器未启动或端口不通）"
                 busy = false
                 null
             }
@@ -102,6 +116,7 @@ object MatchmakerClient {
             }
             queueSize = json.get("queueSize")?.asInt ?: 0
             map = json.get("map")?.asString ?: ""
+            maps = json.get("maps")?.asString ?: ""
             message = json.get("message")?.asString ?: ""
             LOGGER.info("matchmaker status: {} queue={} map={}", phase, queueSize, map)
         }.onFailure { LOGGER.warn("matchmaker bad response: {}", body.take(160)) }
