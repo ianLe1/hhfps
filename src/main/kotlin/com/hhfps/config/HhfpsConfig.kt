@@ -92,6 +92,19 @@ object HhfpsConfig {
         .comment("How long a pending assignment waits for players to connect before expiring.")
         .defineInRange("matchmaker.assignment_timeout_ticks", 6000, 100, 6000)
 
+    /**
+     * Use TaCZ virtual ammunition ("虚拟子弹", the gun's DummyAmmo pool) instead of handing out
+     * physical ammo items. COD-style: the magazine always has reserve, no ammo pickups.
+     */
+    val loadoutVirtualAmmo: ModConfigSpec.ConfigValue<Boolean> = builder
+        .comment("Use TaCZ virtual ammo (DummyAmmo) instead of physical ammo items.")
+        .define("loadout.virtual_ammo", true)
+
+    /** Virtual reserve kept topped up on every equipped gun (0 = unlimited refill). */
+    val loadoutVirtualAmmoAmount: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Virtual ammo reserve kept on each gun (e.g. 999).")
+        .defineInRange("loadout.virtual_ammo_amount", 999, 1, 100000)
+
     val SPEC: ModConfigSpec = builder.build()
 }
 
@@ -135,6 +148,19 @@ object HhfpsClientConfig {
     val matchmakerAssignmentTimeoutTicks: ModConfigSpec.ConfigValue<Int> = builder
         .comment("How long a pending assignment waits for players to connect before expiring.")
         .defineInRange("matchmaker.assignment_timeout_ticks", 6000, 100, 6000)
+
+    /**
+     * Use TaCZ virtual ammunition ("虚拟子弹", the gun's DummyAmmo pool) instead of handing out
+     * physical ammo items. COD-style: the magazine always has reserve, no ammo pickups.
+     */
+    val loadoutVirtualAmmo: ModConfigSpec.ConfigValue<Boolean> = builder
+        .comment("Use TaCZ virtual ammo (DummyAmmo) instead of physical ammo items.")
+        .define("loadout.virtual_ammo", true)
+
+    /** Virtual reserve kept topped up on every equipped gun (0 = unlimited refill). */
+    val loadoutVirtualAmmoAmount: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Virtual ammo reserve kept on each gun (e.g. 999).")
+        .defineInRange("loadout.virtual_ammo_amount", 999, 1, 100000)
 
     val SPEC: ModConfigSpec = builder.build()
 }

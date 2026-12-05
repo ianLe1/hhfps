@@ -66,6 +66,11 @@
   `TimelessAPI.getAllCommonAttachmentIndex()` + `IGun.allowAttachment()` **按枪过滤**后下发
   （`GunAttachQueryPayload` → `GunAttachmentsPayload`），保存时服务端再做一次
   `attachmentAllowed()` 校验，非法配件直接丢弃。
+- ✅ **虚拟子弹（COD 式备弹）**：配装发枪时给枪写入 TaCZ `DummyAmmo`（`IGun.setMaxDummyAmmoAmount/
+  setDummyAmmoAmount`），换弹消耗**枪自带的虚拟备弹池**而不是背包里的实体弹药；
+  对局内与靶场每秒自动补满（`LoadoutService.topUpVirtualAmmo`）。配置开关
+  `loadout.virtual_ammo`（默认 true）+ `loadout.virtual_ammo_amount`（默认 999），关掉则回退发实体弹匣。
+  实测日志：`gave loadout to Tester: 1 gun(s) with virtual ammo`。
 - ✅ **本地靶场**：主菜单「本地靶场 · PRACTICE RANGE」按钮（或 `/hhfps range`）→ 固定维度
   `hhfps:range` 一次性建成靶场（石制甲板、3 条 12/24/36 格靶道、靶块+白色混凝土+萤石照明、
   弹药桶装饰）；进入后按配装发枪、**每 2 秒自动补弹药/回血**、掉下去自动拉回射击线，

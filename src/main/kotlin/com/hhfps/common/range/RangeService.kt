@@ -80,6 +80,8 @@ object RangeService {
     }
 
     private fun refill(player: ServerPlayer) {
+        // virtual ammo first: just top the guns up, no items to hand out
+        if (LoadoutService.topUpVirtualAmmo(player) > 0) return
         val loadout: Loadout = LoadoutStore.get(player)
         if (loadout.isEmpty && !TaczBridge.available) {
             // no TACZ / no loadout: still hand out something to shoot with

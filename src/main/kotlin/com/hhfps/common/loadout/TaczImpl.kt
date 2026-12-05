@@ -69,6 +69,29 @@ internal object TaczImpl {
     fun attachmentAllowed(gunId: String, attId: String): Boolean =
         allowedAttachments(gunId).any { it.first == attId }
 
+    /**
+     * Switch a gun to TaCZ "virtual ammo": the item carries a DummyAmmo tag, so reloads consume the
+     * gun's own pool instead of inventory ammo items (no ammo pickups needed, COD style).
+     */
+    fun setVirtualAmmo(stack: ItemStack, amount: Int): Boolean {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return false
+        gun.setMaxDummyAmmoAmount(stack, amount)
+        gun.setDummyAmmoAmount(stack, amount)
+        return true
+    }
+
+    fun hasVirtualAmmo(stack: ItemStack): Boolean =
+        com.tacz.guns.api.item.IGun.getIGunOrNull(stack)?.useDummyAmmo(stack) == true
+
+    fun topUpVirtualAmmo(stack: ItemStack, amount: Int): Boolean {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return false
+        if (!gun.useDummyAmmo(stack)) return false
+        if (gun.getDummyAmmoAmount(stack) >= amount) return true
+        gun.setMaxDummyAmmoAmount(stack, amount)
+        gun.setDummyAmmoAmount(stack, amount)
+        return true
+    }
+
     fun buildAmmo(ammoId: String, count: Int): ItemStack? {
         val rl = ResourceLocation.tryParse(ammoId) ?: return null
         return com.tacz.guns.api.item.builder.AmmoItemBuilder.create()

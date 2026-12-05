@@ -25,6 +25,15 @@ object TaczBridge {
     fun attachmentAllowed(gunId: String, attId: String): Boolean =
         available && runCatching { TaczImpl.attachmentAllowed(gunId, attId) }.getOrDefault(false)
 
+    /** Turn a built gun stack into a virtual-ammo ("虚拟子弹") weapon. */
+    fun setVirtualAmmo(stack: ItemStack, amount: Int): Boolean =
+        available && runCatching { TaczImpl.setVirtualAmmo(stack, amount) }.getOrDefault(false)
+
+    fun hasVirtualAmmo(stack: ItemStack): Boolean = available && runCatching { TaczImpl.hasVirtualAmmo(stack) }.getOrDefault(false)
+
+    fun topUpVirtualAmmo(stack: ItemStack, amount: Int): Boolean =
+        available && runCatching { TaczImpl.topUpVirtualAmmo(stack, amount) }.getOrDefault(false)
+
     fun gunAmmoId(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunAmmoId(gunId) }.getOrNull()
 
     fun buildGun(spec: GunSpec): ItemStack? = if (!available) null else runCatching { TaczImpl.buildGun(spec) }.getOrNull()

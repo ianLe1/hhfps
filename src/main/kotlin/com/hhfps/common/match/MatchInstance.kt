@@ -101,7 +101,15 @@ class MatchInstance(
         when (state) {
             MatchState.LIVE -> {
                 elapsedTicks++
-                if (elapsedTicks % 20 == 0) sendHud()
+                if (elapsedTicks % 20 == 0) {
+                    sendHud()
+                    val server = level?.server
+                    if (server != null) {
+                        for (uuid in allPlayers) {
+                            server.playerList.getPlayer(uuid)?.let { com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it) }
+                        }
+                    }
+                }
                 if (System.getenv("HHFPS_FAKE_KILL") == "1" && elapsedTicks % 400 == 200) devFakeDeath()
                 // dev only: exercise the kill-feed pipeline without a second player
                 if (System.getenv("HHFPS_FAKE_FEED") == "1" && elapsedTicks % 100 == 0) {

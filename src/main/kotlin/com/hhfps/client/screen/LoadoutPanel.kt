@@ -344,11 +344,7 @@ class LoadoutPanel {
     /** Returns true when the click was consumed. */
     fun mouseClicked(mx: Int, my: Int, button: Int): Boolean {
         if (button != 0) return false
-        slotRects.firstOrNull { it.second.contains(mx, my) }?.let {
-            selectedSlot = it.first
-            UiKit.click()
-            return true
-        }
+        // the 改枪 button sits inside a slot card, so it must be tested first
         gunModRects.firstOrNull { it.second.contains(mx, my) }?.let { (gunId, _) ->
             UiKit.click()
             editingGun = if (editingGun == gunId) null else gunId
@@ -356,6 +352,12 @@ class LoadoutPanel {
             if (ClientState.attachmentsFor(gunId) == null && Minecraft.getInstance().connection != null) {
                 PacketDistributor.sendToServer(HhfpsPackets.GunAttachQueryPayload(gunId))
             }
+            flash("改枪：用 - / + 选择配件")
+            return true
+        }
+        slotRects.firstOrNull { it.second.contains(mx, my) }?.let {
+            selectedSlot = it.first
+            UiKit.click()
             return true
         }
         if (btnBackToList.contains(mx, my)) {

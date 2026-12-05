@@ -51,13 +51,21 @@ object LoadoutService {
     }
 
     /** Fill the hotbar from the stored loadout. Called on match start (inventory has just been cleared). */
+    private fun virtualAmmoEnabled(): Boolean =
+        runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmo.get() }.getOrDefault(true)
+
+    private fun virtualAmmoAmount(): Int =
+        runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmoAmount.get() }.getOrDefault(999)
+
     fun giveLoadout(player: ServerPlayer, loadout: Loadout = LoadoutStore.get(player)): Int {
         val clean = sanitize(loadout).loadout
         var given = 0
         val inv = player.inventory
+        val virtual = virtualAmmoEnabled() && TaczBridge.available
         fun putGun(index: Int, spec: GunSpec?) {
             if (spec == null) return
             val stack = TaczBridge.buildGun(spec) ?: return
+            if (virtual) TaczBridge.setVirtualAmmo(stack, virtualAmmoAmount())
             inv.setItem(index, stack)
             given++
         }
@@ -65,6 +73,11 @@ object LoadoutService {
         putGun(SLOT_SECONDARY, clean.secondary)
         putGun(SLOT_TACTICAL, clean.tactical)
 
+        // virtual ammo needs no items; only fall back to physical magazines when it is disabled
+        if (virtual) {
+            HhfpsMod.LOGGER.info("gave loadout to {}: {} gun(s) with virtual ammo", player.gameProfile.name, given)
+            return given
+        }
         // ammo: a few spare stacks for each equipped gun, sized from the gun's magazine
         var ammoSlot = SLOT_AMMO_FIRST
         for (slot in Loadout.GUN_SLOTS) {
@@ -90,6 +103,23 @@ object LoadoutService {
             clean.primary?.gunId, clean.secondary?.gunId, clean.tactical?.gunId, special,
         )
         return given
+    }
+
+    /**
+     * Keep every equipped gun's virtual reserve topped up (called ~1/s for players in a match or the
+     * practice range). Cheap no-op for physical-ammo loadouts.
+     */
+    fun topUpVirtualAmmo(player: ServerPlayer): Int {
+        if (!virtualAmmoEnabled() || !TaczBridge.available) return 0
+        val amount = virtualAmmoAmount()
+        var touched = 0
+        val inv = player.inventory
+        for (slot in 0 until 9) {
+            val stack = inv.getItem(slot)
+            if (stack.isEmpty) continue
+            if (TaczBridge.topUpVirtualAmmo(stack, amount)) touched++
+        }
+        return touched
     }
 
     /** Handle a client-supplied code: validate, store, answer with the canonical state. */

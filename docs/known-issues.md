@@ -261,3 +261,13 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   `curl "http://127.0.0.1:8081/hhfps/party?action=create&name=alice"` → 拿 code →
   `.../party?action=join&name=bob&code=CODE` → `POST .../hhfps/queue {"name":"alice"}` →
   `GET .../hhfps/status?name=bob` 应变成 ASSIGNED 且与 alice 同一 map。
+
+## 2026-12-05 虚拟子弹 + 改枪按钮点击
+
+- **TaCZ 的“虚拟子弹”就是 DummyAmmo**：`GunItemDataAccessor.useDummyAmmo(stack)` 的实现是
+  “CustomData 里存在 `DummyAmmo` 这个 int 标签”，命中时 `LivingEntityShoot` 换弹从
+  `findAndExtractDummyAmmo` 取弹而不是背包弹药。用 `IGun.setMaxDummyAmmoAmount/setDummyAmmoAmount`
+  写入即可；不需要发实体弹药物品，也不需要改枪包 json。
+- 每发都掉备弹，所以要**定期补满**（对局/靶场每秒一次），否则打着打着就空仓。
+- UI 坑：槽位卡片是整块可点区域，「改枪」按钮落在卡片内部，
+  `mouseClicked` 必须先判按钮矩形再判整卡，否则点击永远被槽位选中吞掉（症状：点改枪没反应）。
