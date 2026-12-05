@@ -180,3 +180,18 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 ```
 配置项：`matchmaker.enabled/host/port`、`matchmaker.assignment_timeout_ticks`（默认 6000=5 分钟，
 慢客户端启动较久也不会丢分配）；客户端 `matchmaker.url`（默认 `http://localhost:8081`）。
+
+## 2026-12-05 P1b：主流 FPS 风格主界面（COD/CS2 式）与纹理路径坑
+
+- 主界面：`HhfpsMainMenuScreen` 重做为 COD/CS2 风格布局：
+  顶部栏（Logo/版本）、左侧导航页签（匹配/装备/排行/设置/退出）、中央匹配卡片与
+  主按钮（排队时脉冲光效）、右侧 OPERATOR 干员展示（人物立绘+枪械剪影+属性条+呼吸浮动）、
+  底部状态栏（队列 pill / 提示 / 匹配服务地址）。
+- 大厅面板 `MatchMenuScreen` 同步重做（同一风格）。
+- 战术背景：`assets/hhfps/textures/gui/menu_bg.png`（`tools/gen-ui-bg.py` 生成，1920x1080）；
+  资源缺失时自动使用程序化兜底背景（渐变+地平线光+透视横线+斜纹）。
+- **坑：1.21.1 中 `GuiGraphics.blit(ResourceLocation, ...)` 传的是完整资源路径**
+  （`hhfps:textures/gui/menu_bg.png`，含 `textures/` 与 `.png`），不是命名空间+短路径；
+  传短路径会 `Failed to load texture: hhfps:gui/menu_bg`（注意 ResourceManager 查得到但
+  TextureManager 加载失败，容易误判）。
+- 退出/设置等通过导航页签；ESC 不再关闭主界面（`onClose` 置空）。
