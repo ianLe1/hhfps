@@ -1,10 +1,10 @@
-# HHPPs 数据协议与配置（v0.1）
+# HHFPS 数据协议与配置（v0.1）
 
-> 本文是"跨模块契约"：改动这里必须同步 `HhppsPackets` / DB 版本号 / 地图 loader 版本，并升 `HhppsPackets.CHANNEL_VERSION`。
+> 本文是"跨模块契约"：改动这里必须同步 `HhfpsPackets` / DB 版本号 / 地图 loader 版本，并升 `HhfpsPackets.CHANNEL_VERSION`。
 
-## 1. 地图元数据（`config/hhpps/maps/<id>.json`）
+## 1. 地图元数据（`config/hhfps/maps/<id>.json`）
 
-地图本体：`config/hhpps/nbt/map/<piece>.nbt`（原版 structure template，可含拼图方块）。
+地图本体：`config/hhfps/nbt/map/<piece>.nbt`（原版 structure template，可含拼图方块）。
 装配：`JigsawAssembler` 只做**确定性装配**——metadata 显式声明每个 piece 的 origin/rotation 以及 piece 之间的拼图连接对（不做随机拼图），这样地图可复现、可测试。
 
 ```jsonc
@@ -15,19 +15,19 @@
   "priority": 10,                       // 全局优先级（越大越先匹配；与决策 2.1.4 一致）
   "pieces": [
     {
-      "template": "hhpps:map/crossroads/main",
+      "template": "hhfps:map/crossroads/main",
       "origin": [0, 64, 0],
       "rotation": "none",               // none | 90 | 180 | 270
       "mirror": false
     },
     {
-      "template": "hhpps:map/crossroads/link_north",
+      "template": "hhfps:map/crossroads/link_north",
       "origin": [0, 64, -32],
       "rotation": "none",
       "jigsawLink": {                   // 拼图块连接：name/target 用来校验配对方向
-        "fromJigsaw": "hhpps:jigsaw/door",
-        "toJigsaw": "hhpps:jigsaw/corridor",
-        "toPiece": "hhpps:map/crossroads/main"   // 连接到的 piece 模板 id
+        "fromJigsaw": "hhfps:jigsaw/door",
+        "toJigsaw": "hhfps:jigsaw/corridor",
+        "toPiece": "hhfps:map/crossroads/main"   // 连接到的 piece 模板 id
       }
     }
   ],
@@ -79,7 +79,7 @@ u32 crc32              // 对前面全部字节
 
 ## 3. 进度数据库（MySQL / SQLite）
 
-连接：`progression.db_url` 空 → 本地 `config/hhpps/progression.db`（H2/SQLite 二选一，默认用 SQLite JDBC）；公开服建议 MySQL `jdbc:mysql://...`。
+连接：`progression.db_url` 空 → 本地 `config/hhfps/progression.db`（H2/SQLite 二选一，默认用 SQLite JDBC）；公开服建议 MySQL `jdbc:mysql://...`。
 
 ```sql
 CREATE TABLE IF NOT EXISTS gun_levels (
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS player_loadouts (
 
 写入策略：每局结算批量 upsert；脱机玩家结算缓冲；**单线程 DB 执行器**，绝不阻塞服务器主 tick。
 
-## 4. 网络包目录（`HhppsPackets.CHANNEL_VERSION = "1"`，已实现最小骨架）
+## 4. 网络包目录（`HhfpsPackets.CHANNEL_VERSION = "1"`，已实现最小骨架）
 
 | 方向 | id | 字段 | 频率 | 说明 |
 |---|---|---|---|---|
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS player_loadouts (
 
 所有 C2S 包在服务端**逐字段校验**，非法值丢弃并记录。
 
-## 5. 配置键（`HhppsConfig` 已含骨架项）
+## 5. 配置键（`HhfpsConfig` 已含骨架项）
 
 | key | 默认 | 说明 |
 |---|---|---|
@@ -159,10 +159,10 @@ CREATE TABLE IF NOT EXISTS player_loadouts (
 
 | attribute | 默认/范围 | 同步 | 用途 |
 |---|---|---|---|
-| `hhpps:exo_battery` | 500.0 / [0,5000]（=5×体力上限，可配） | 是 | 外骨骼电量 |
-| `hhpps:mag_deflect` | 30.0 / [1,99] | 是 | 磁偏转闪避率 |
+| `hhfps:exo_battery` | 500.0 / [0,5000]（=5×体力上限，可配） | 是 | 外骨骼电量 |
+| `hhfps:mag_deflect` | 30.0 / [1,99] | 是 | 磁偏转闪避率 |
 
-后续 P4/P5 会加入：`gun_level_gain`（可选）、`supply_pack_combat_ticks` 等，全部经 `HhppsAttributes` 注册。
+后续 P4/P5 会加入：`gun_level_gain`（可选）、`supply_pack_combat_ticks` 等，全部经 `HhfpsAttributes` 注册。
 
 ## 7. 版本与兼容规则
 

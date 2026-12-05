@@ -1,4 +1,4 @@
-# HHPPs — COD 风格 FPS 核心玩法模组
+# HHFPS — COD 风格 FPS 核心玩法模组
 
 Minecraft **1.21.1** · **NeoForge 21.1.x** · **Kotlin 2.4.21**（Kotlin for Forge 5.13.0）
 
@@ -33,11 +33,11 @@ Minecraft **1.21.1** · **NeoForge 21.1.x** · **Kotlin 2.4.21**（Kotlin for Fo
 ./gradlew runServer
 ./gradlew runClient
 
-# 构建发布 jar（build/libs/hhpps-0.1.0.jar）
+# 构建发布 jar（build/libs/hhfps-0.1.0.jar）
 ./gradlew build
 ```
 
-终端用户环境：把 `hhpps-0.1.0.jar` 与 **kotlinforforge 5.13.0** 一起放进 `mods/`；TACZ/ParCool/Xaero/PV 按 `docs/decisions.md` 的版本矩阵安装。
+终端用户环境：把 `hhfps-0.1.0.jar` 与 **kotlinforforge 5.13.0** 一起放进 `mods/`；TACZ/ParCool/Xaero/PV 按 `docs/decisions.md` 的版本矩阵安装。
 
 ## 目录
 
@@ -47,7 +47,7 @@ docs/
   architecture.md 模块/包结构、运行流程、第三方集成与 Mixin 计划
   schemas.md     地图 metadata、改枪码、DB、网络包、配置、属性
   roadmap.md     P0–P6 分阶段交付与验收
-src/main/kotlin/com/hhpps/   源码（入口/配置/属性/网络）
+src/main/kotlin/com/hhfps/   源码（入口/配置/属性/网络）
 src/main/resources/          mods.toml / mixins / 语言文件
 ```
 

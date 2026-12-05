@@ -1,4 +1,4 @@
-# HHPPs 架构设计（v0.1）
+# HHFPS 架构设计（v0.1）
 
 > 本文定义模块边界、包结构、关键类职责、运行流程与第三方集成方式。数值细节见 `decisions.md`，协议细节见 `schemas.md`。
 
@@ -24,12 +24,12 @@
 ## 2. 包结构（当前 + 目标）
 
 ```
-src/main/kotlin/com/hhpps/
-├─ HhppsMod.kt                    @Mod 入口（已建）
-├─ HhppsConstants.kt              MOD_ID / id()（已建）
-├─ config/HhppsConfig.kt          配置（已建）
-├─ registry/HhppsAttributes.kt    属性注册（已建：exo_battery / mag_deflect）
-├─ net/HhppsPackets.kt            网络通道（已建：match_state / queue_join 骨架）
+src/main/kotlin/com/hhfps/
+├─ HhfpsMod.kt                    @Mod 入口（已建）
+├─ HhfpsConstants.kt              MOD_ID / id()（已建）
+├─ config/HhfpsConfig.kt          配置（已建）
+├─ registry/HhfpsAttributes.kt    属性注册（已建：exo_battery / mag_deflect）
+├─ net/HhfpsPackets.kt            网络通道（已建：match_state / queue_join 骨架）
 │
 ├─ common/
 │  ├─ match/       MatchManager, MatchInstance, MatchTeam, QueueService, PartyService,
@@ -127,7 +127,7 @@ Client(GUI)                Server
 
 ## 5. Kotlin 工程约定
 
-1. 入口类用 `@Mod class HhppsMod(bus, container)`；**禁止**用全局可变单例持有世界/玩家引用（防泄漏），服务端状态统一放 `SavedData` / `MatchManager`。
+1. 入口类用 `@Mod class HhfpsMod(bus, container)`；**禁止**用全局可变单例持有世界/玩家引用（防泄漏），服务端状态统一放 `SavedData` / `MatchManager`。
 2. 纯逻辑（重生评分、改枪码、段位数学、匹配排序）写成不依赖 MC 的 Kotlin 类 → 用 JUnit 覆盖。
 3. 数据库/HTTP 等阻塞 IO 用 `kotlinx.coroutines` + 专用单线程调度器（后续引入，P4）。
 4. Mixin 只做"抓数据/拦一次"，业务逻辑永远在 Service；Kotlin 写 Mixin 时只注入到方法头/尾且参数简单，避免 Kotlin 内联函数。

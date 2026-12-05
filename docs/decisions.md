@@ -1,4 +1,4 @@
-# HHPPs 设计决策记录（ADR v0.1）
+# HHFPS 设计决策记录（ADR v0.1）
 
 > 状态：**基线已定，按本文件开发**。文中"默认值"= 用户未逐条答复、由我按评审默认落地的条款；如与你的本意不符，直接指出编号即可改。
 
@@ -13,7 +13,7 @@
 | Kotlin 运行时 | **Kotlin for Forge (KFF) 5.13.0** | 用户端必装库 mod（内置 kotlin-stdlib 2.4.21） |
 | 构建 | ModDevGradle **2.0.149** + Gradle **8.14.5** | `./gradlew build` |
 | TACZ | **1.21.1-1.2.0-hotfix**（NeoForge 正式版） | 已核实源码：`GunItemBuilder.putAttachment`、`IGun.installAttachment`、`minecraft:custom_data`；mod 自报版本 `1.2.0-hotfix` |
-| [TACZ] LesRaisins Tactical Equipements | **0.4.4**（官方 NeoForge 1.21.1） | 要求 TACZ `[1.2.0-hotfix,1.3)`、NeoForge `[21.1.233,)`；Hhpps 依赖声明为 optional |
+| [TACZ] LesRaisins Tactical Equipements | **0.4.4**（官方 NeoForge 1.21.1） | 要求 TACZ `[1.2.0-hotfix,1.3)`、NeoForge `[21.1.233,)`；Hhfps 依赖声明为 optional |
 | TaCZ Tweaks | **3.0.0-alpha.12+1.21.1-neoforge**（alpha 通道） | 破坏方块的责任方（2.2.4）；要求 YACL `[3.8.2+1.21.1-neoforge,)`、TACZ `[1.2.0,1.2.1)`、NeoForge `[21.1.219,)` |
 | TacZ: Caliber Ammo | **0.5.1**（CurseForge，NeoForge 1.21.1） | 弹药口径系统重做；`tacz_caliber_ammo-neoforge-0.5.1+1.21.1.jar` |
 | YACL (YetAnotherConfigLib) | **3.8.2+1.21.1-neoforge** | TaCZ Tweaks 的前置（需要在客户端/服务器都装） |
@@ -37,8 +37,8 @@
 | 2.1.6 | 掉线 2 分钟保留席位，超时判负不给奖励 | `MatchInstance` 记录离线离线计时，重连恢复；超时置 `ABANDONED`，不参与结算 |
 | 2.1.7 | **有 bot 填充** | `BotManager` 在人数不足 3/队时补位；bot 不影响人类结算奖励；bot 计分与击杀归属按 bot 本身持有的等级 |
 | 2.2.1 | 原版 **structure template**（.nbt，可含拼图方块） | 自研 NBT 模板加载 + `JigsawAssembler`（按 metadata 声明的拼图链接确定性装配，不做随机拼图） |
-| 2.2.2 | metadata schema 由我设计 | 见 `docs/schemas.md` §1；地图目录 `config/hhpps/maps/<id>.json` + `config/hhpps/nbt/map/<piece>.nbt` |
-| 2.2.3 | **A：预注册空维度** | datapack 注册 `hhpps:match_1..match_N`（Spawn 平台、空白世界），结构运行时放置；销毁=整区域 replay + 清实体 + 维度留作下一场复用 |
+| 2.2.2 | metadata schema 由我设计 | 见 `docs/schemas.md` §1；地图目录 `config/hhfps/maps/<id>.json` + `config/hhfps/nbt/map/<piece>.nbt` |
+| 2.2.3 | **A：预注册空维度** | datapack 注册 `hhfps:match_1..match_N`（Spawn 平台、空白世界），结构运行时放置；销毁=整区域 replay + 清实体 + 维度留作下一场复用 |
 | 2.2.4 | 允许枪械/爆炸破坏方块，由 **TaCZ Tweaks** 实现（2.2.4 补充确认） | `MatchWorldProtection` 现为：对局内禁用玩家手动破坏/放置（P1a），爆炸清空 block list；P2/P5 接入 tweaks 破坏通道后按 metadata `breakableRegions` 放行，对局结束结构重放复位 |
 | 2.2.5 | 整区域结构重放 + 白名单外实体清理 | `StructureReplayer.restore(region)`；实体清理白名单：对局玩家、bot、地图允许的装饰实体 |
 | 2.2.6 | 加载期间 spectator 黑屏提示 | `S2C LoadingOverlayPayload`（黑底 + 进度文字），加载完成回收 |
@@ -68,7 +68,7 @@
 | 2.7.2 | 等级挂"枪型/武器类型"；刀/雷/特殊装备各自有等级；助攻按伤害占比给 | `KillAttribution` 跟踪最后伤害来源 + 伤害占比 |
 | 2.7.3 | **跨服 DB**（重开服保留）；展示在单独 UI | JDBC（Hikari），SQLite 本地起步 / MySQL 跨服；schema 见 `docs/schemas.md` §3 |
 | 2.7.4 | 成就"会玩就多玩"仅 Advancement 文字 | 自定义 advancement + 触发 |
-| 2.7.5 | 段位图标独立界面，网上找素材 | `RankScreen`；素材放 `assets/hhpps/textures/rank/` |
+| 2.7.5 | 段位图标独立界面，网上找素材 | `RankScreen`；素材放 `assets/hhfps/textures/rank/` |
 | 2.8.1 | **服务器安装 PV**（单服，不走代理层） | `VoiceBridge.isAvailable()` 检测；未装则队内语音整体禁用并日志告警 |
 | 2.8.2 | 对局内**关闭 proximity、仅队内**；**死亡/观战可听本队**；**需要频道 UI** | `TeamVoiceService` 维护状态机（LIVE/DOWNED/SPECTATOR）；`VoiceScreen` 显示本队成员/静音 |
 | 2.8.3 | **A：用 PV API 自建每队广播源**（不依赖 pv-addon-groups） | 每队一个 `ServerBroadcastSource(listeners=本队)`；activation 截获后转发 |

@@ -1,0 +1,79 @@
+package com.hhfps.config
+
+import net.neoforged.neoforge.common.ModConfigSpec
+
+/**
+ * Server/common configuration.
+ *
+ * NOTE: these are bootstrap defaults for P0; most of them are placeholders that will be
+ * expanded as each gameplay module is implemented (see docs/schemas.md and docs/roadmap.md).
+ */
+object HhfpsConfig {
+    private val builder: ModConfigSpec.Builder = ModConfigSpec.Builder()
+
+    /** Comma separated map ids, highest priority first. */
+    val matchPriority: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Comma separated map ids, highest priority first.")
+        .define("match.map_priority", "crossroads,warehouse")
+
+    /** Maximum number of concurrent match instances on this server. */
+    val maxConcurrentMatches: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Maximum number of match instances on this server.")
+        .defineInRange("match.max_concurrent", 8, 1, 64)
+
+    /** TDM respawn delay in ticks. */
+    val respawnDelayTicks: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("TDM respawn delay in ticks.")
+        .defineInRange("match.respawn_delay_ticks", 100, 0, 1200)
+
+    /** Ticks without a combat event before the supply pack refills the owner. */
+    val outOfCombatTicks: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Ticks without combat event before the supply pack refills.")
+        .defineInRange("equipment.out_of_combat_ticks", 400, 20, 12000)
+
+    /** Exoskeleton battery drain while buffs are active, in % of max per second. */
+    val exoskeletonDrainPerSecond: ModConfigSpec.ConfigValue<Double> = builder
+        .comment("Exoskeleton battery drain while buffs are active, % of max per second.")
+        .defineInRange("equipment.exoskeleton_drain_per_second", 1.0, 0.0, 100.0)
+
+    /** JDBC URL for the progression database. Empty = local SQLite under config/hhfps/. */
+    val progressionDbUrl: ModConfigSpec.ConfigValue<String> = builder
+        .comment("JDBC URL for the progression DB (empty = local SQLite file under config/hhfps/).")
+        .define("progression.db_url", "")
+
+    val progressionDbUser: ModConfigSpec.ConfigValue<String> = builder
+        .define("progression.db_user", "")
+
+    val progressionDbPassword: ModConfigSpec.ConfigValue<String> = builder
+        .define("progression.db_password", "")
+
+    /** Comma separated match dimension ids (registered by the datapack). */
+    val matchDimensionIds: ModConfigSpec.ConfigValue<String> = builder
+        .comment("Comma separated match dimension ids (registered by the datapack).")
+        .define(
+            "match.dimension_ids",
+            "hhfps:match_1,hhfps:match_2,hhfps:match_3,hhfps:match_4,hhfps:match_5,hhfps:match_6,hhfps:match_7,hhfps:match_8",
+        )
+
+    /** TDM team score limit. */
+    val matchScoreLimit: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("TDM team score limit.")
+        .defineInRange("match.score_limit", 75, 1, 10000)
+
+    /** TDM time limit in minutes. */
+    val matchTimeLimitMinutes: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("TDM time limit in minutes.")
+        .defineInRange("match.time_limit_minutes", 10, 1, 120)
+
+    /** Players required before the queue starts a match (1 for dev). */
+    val matchMinPlayers: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Players required before the queue starts a match (1 for dev).")
+        .defineInRange("match.min_players", 1, 1, 15)
+
+    /** Max concurrent match instances per map. */
+    val instancesPerMap: ModConfigSpec.ConfigValue<Int> = builder
+        .comment("Max concurrent match instances per map.")
+        .defineInRange("match.instances_per_map", 1, 1, 8)
+
+    val SPEC: ModConfigSpec = builder.build()
+}

@@ -3,7 +3,7 @@
 ## 现象（已解决，保留记录）
 
 > ✅ **2026-12-04 晚：本机网络恢复，`./gradlew build` 已 BUILD SUCCESSFUL；以下为当时记录。**
-> 期间还修复了 `HhppsAttributes` 的 Kotlin 重载歧义（`DeferredRegister.register` 的
+> 期间还修复了 `HhfpsAttributes` 的 Kotlin 重载歧义（`DeferredRegister.register` 的
 > Supplier/Function 双 SAM，改为显式 `Supplier { ... }`）。
 > 另：`runServer` 首次需要下载约 3791 个资产文件（慢），`./gradlew downloadAssets` 可预取。
 
@@ -30,7 +30,7 @@ Could not GET 'https://maven.neoforged.net/releases/net/neoforged/neoforge/21.1.
 恢复可用的代理/VPN 后：
 
 ```bash
-cd /home/lee/项目/hhpps
+cd /home/lee/项目/hhfps
 # 让 Gradle 走系统代理（把端口换成你的 Clash/其他 mixed 端口，Clash Verge 默认 7897）
 cat >> gradle.properties <<'EOF'
 systemProp.http.proxyHost=127.0.0.1
@@ -55,10 +55,10 @@ EOF
 ## 建议的验证命令
 
 ```bash
-cd /home/lee/项目/hhpps
+cd /home/lee/项目/hhfps
 ./gradlew --console=plain build
-# 期望输出 BUILD SUCCESSFUL，产物 build/libs/hhpps-0.1.0.jar
-./gradlew runServer   # 期望日志出现 "HHPPs core bootstrapping" 与 "HHPPs ready"
+# 期望输出 BUILD SUCCESSFUL，产物 build/libs/hhfps-0.1.0.jar
+./gradlew runServer   # 期望日志出现 "HHFPS core bootstrapping" 与 "HHFPS ready"
 ```
 
 ## 遗留影响
@@ -90,12 +90,12 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 
 ## 最终状态（2026-12-05 00:15）：P0 全部验证通过 ✅
 
-- `./gradlew build` → **BUILD SUCCESSFUL**，产出 `build/libs/hhpps-0.1.0.jar`（含 :core 类）。
+- `./gradlew build` → **BUILD SUCCESSFUL**，产出 `build/libs/hhfps-0.1.0.jar`（含 :core 类）。
 - `./gradlew :core:test` → **26/26 通过**。
 - `./gradlew runServer`（dev）→ 服务器正常启动：
-  - `HHPPs Core 0.1.0 (hhpps)` 与 `Kotlin For Forge 5.13.0` 加载成功；
-  - 自定义日志 `HHPPs core bootstrapping (Kotlin runtime via kotlinforforge)`（@Mod 构造器执行）；
-  - `Done (10.409s)!` + `HHPPs ready: server starting`（ServerStartingEvent 生效）。
+  - `HHFPS Core 0.1.0 (hhfps)` 与 `Kotlin For Forge 5.13.0` 加载成功；
+  - 自定义日志 `HHFPS core bootstrapping (Kotlin runtime via kotlinforforge)`（@Mod 构造器执行）；
+  - `Done (10.409s)!` + `HHFPS ready: server starting`（ServerStartingEvent 生效）。
 
 ### 开发环境备忘
 
@@ -106,7 +106,7 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 
 ## 2026-12-05 P1a 联调备注
 
-- `HHPP_SELFTEST=true ./gradlew runServer`：无头自检（自动开一局 12s 调试对局→结束→关服），
+- `HHFPS_SELFTEST=true ./gradlew runServer`：无头自检（自动开一局 12s 调试对局→结束→关服），
   已验证 `match started -> released -> stop` 全链路（`:match_1` 维度、demo 竞技场构建/清理、状态机）。
 - 全量联调加载通过：TACZ 1.2.0-hotfix + lrtactical 0.4.4 + TaCZ Tweaks 3.0.0-alpha.12 + Caliber Ammo 0.5.1 + YACL 3.8.2。
 - 日志中的 `Attempted to load class net/minecraft/client/Minecraft for invalid dist DEDICATED_SERVER`

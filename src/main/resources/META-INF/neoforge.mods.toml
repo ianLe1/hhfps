@@ -1,29 +1,29 @@
 modLoader = "javafml"
 loaderVersion = "[4,)"
 license = "All Rights Reserved"
-issueTrackerURL = "https://example.invalid/hhpps/issues"
+issueTrackerURL = "https://example.invalid/hhfps/issues"
 
 [[mods]]
-modId = "hhpps"
+modId = "hhfps"
 version = "${version}"
-displayName = "HHPPs Core"
-authors = "HHPPs Team"
+displayName = "HHFPS Core"
+authors = "HHFPS Team"
 description = '''
 A Call-of-Duty-like FPS core gameplay mod for Minecraft 1.21.1 (NeoForge).
 Written in Kotlin. Integrates ParCool, TaCZ, Xaero's Minimap/World Map and Plasmo Voice.
 '''
 
 [[mixins]]
-config = "hhpps.mixins.json"
+config = "hhfps.mixins.json"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "neoforge"
 type = "required"
 versionRange = "[21.1.233,)"
 ordering = "NONE"
 side = "BOTH"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "kotlinforforge"
 type = "required"
 versionRange = "[5.10.0,)"
@@ -32,7 +32,7 @@ side = "BOTH"
 
 # Game-content integrations. Kept "optional" while the corresponding module is still being
 # implemented; each is flipped to "required" in its delivery phase (see docs/roadmap.md).
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "tacz"
 type = "optional"
 versionRange = "[1.2.0-hotfix,)"
@@ -41,7 +41,7 @@ side = "BOTH"
 
 # TACZ addon: TaCZ Tweaks (block destruction etc. - decision 2.2.4 owner).
 # Requires YACL >= 3.8.2 and TaCZ [1.2.0,1.2.1). 1.21.1 builds are alpha for now.
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "tacztweaks"
 type = "optional"
 versionRange = "[3.0.0-alpha,)"  # 1.21.1 builds are alpha (3.0.0-alpha.x)
@@ -49,7 +49,7 @@ ordering = "AFTER"
 side = "BOTH"
 
 # TACZ addon: TacZ: Caliber Ammo (ammo overhaul, CurseForge project tacz-caliber-ammo).
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "tacz_caliber_ammo"
 type = "optional"
 versionRange = "[0.5.1,)"
@@ -58,35 +58,35 @@ side = "BOTH"
 
 # [TACZ] LesRaisins Tactical Equipements (official, 1.21.1 NeoForge 0.4.4).
 # It itself requires TaCZ [1.2.0-hotfix,1.3) and NeoForge [21.1.233,).
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "lrtactical"
 type = "optional"
 versionRange = "[0.4.4,)"
 ordering = "AFTER"
 side = "BOTH"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "parcool"
 type = "optional"
 versionRange = "[4.0.0,)"
 ordering = "AFTER"
 side = "BOTH"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "xaerominimap"
 type = "optional"
 versionRange = "[25.0.0,)"
 ordering = "AFTER"
 side = "CLIENT"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "xaeroworldmap"
 type = "optional"
 versionRange = "[25.0.0,)"
 ordering = "AFTER"
 side = "CLIENT"
 
-[[dependencies.hhpps]]
+[[dependencies.hhfps]]
 modId = "plasmovoice"
 type = "optional"
 versionRange = "[2.1.0,)"

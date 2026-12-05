@@ -1,4 +1,4 @@
-# HHPPs 实施路线图（v0.1）
+# HHFPS 实施路线图（v0.1）
 
 > 原则：**每个阶段产出可运行、可验收的增量**；跨模块依赖先进接口后实现。每阶段结束做"验收清单"再进下一阶段。
 
@@ -6,22 +6,22 @@
 
 交付：
 - Gradle Kotlin DSL 工程：`settings.gradle.kts` / `build.gradle.kts` / wrapper；
-- Kotlin 入口 `HhppsMod`、`HhppsConfig`、`HhppsAttributes`（exo_battery / mag_deflect）、`HhppsPackets`（2 个示例包）；
-- `neoforge.mods.toml`、`pack.mcmeta`、`hhpps.mixins.json`、中英 lang。
+- Kotlin 入口 `HhfpsMod`、`HhfpsConfig`、`HhfpsAttributes`（exo_battery / mag_deflect）、`HhfpsPackets`（2 个示例包）；
+- `neoforge.mods.toml`、`pack.mcmeta`、`hhfps.mixins.json`、中英 lang。
 
 验收：
-- `./gradlew build` 成功；`runServer` 能启动到 "Done" 且日志出现 `HHPPs ready`；
+- `./gradlew build` 成功；`runServer` 能启动到 "Done" 且日志出现 `HHFPS ready`；
 - KFF 装入 `libs/` 后 `runClient` 可进主菜单（P0 收尾时补）。
 
 ## P1 匹配 + 对局主循环（最大风险区，优先）
 
 ### P1a 核心（无 GUI）
-- `datapack/` 注册 `hhpps:match_1..match_8` 空维度（superflat void，固定白天，`doDaylightCycle=false`）；
-- `MapCatalog` 扫描 `config/hhpps/maps/*.json`（校验见 schemas §1）；
+- `datapack/` 注册 `hhfps:match_1..match_8` 空维度（superflat void，固定白天，`doDaylightCycle=false`）；
+- `MapCatalog` 扫描 `config/hhfps/maps/*.json`（校验见 schemas §1）；
 - `StructureTemplateLoader` 读任意 NBT → `StructureTemplate`（自实现解析，不经 datapack 数据源）；
 - `StructurePlacer` + `JigsawAssembler`（确定性拼图连接）；
 - `MatchInstance` 状态机 + `MatchManager`（tick 驱动）+ `MatchWorldProtection`（bounds、禁放置、破坏白名单、实体清理）；
-- `QueueService`（最小版：命令入队 `hhpps queue join`）、`MatchServerAllocator`（A 实现）；
+- `QueueService`（最小版：命令入队 `hhfps queue join`）、`MatchServerAllocator`（A 实现）；
 - TDM 规则：击杀/重生计时/胜负判定/黑屏过场/传送进出。
 
 验收：命令可开一场 5v5v5，结构正确落位，出界被传回，对局结束整图复位重启无残留。
@@ -55,7 +55,7 @@
 
 - `ProgressionDao`/`Database`（SQLite→MySQL）、`GunLevelService`（Long+饱和截断）、`AssistTracker`（按伤害占比）、`RankMath`（四计数器）+ 单测（含数值膨胀边界用例 1e10）；
 - `AdvancementHooks`："会玩就多玩"（10^4 六角星）；
-- `RankScreen`（图标素材放 `assets/hhpps/textures/rank/`，素材来源待定）；
+- `RankScreen`（图标素材放 `assets/hhfps/textures/rank/`，素材来源待定）；
 - `TeamVoiceService` + `VoiceBridge`（PV BroadcastSource 路由；对局进出/掉线/换队）。
 
 验收：击杀/助攻落库正确；重启服务端数据保留；语音按队隔离（外人听不到）。
@@ -83,5 +83,5 @@
 ## 当前 P0 已知收尾项
 
 1. `libs/` 放 KFF 5.13.0（**dev 不需要**，Gradle classpath 自带 stdlib；正式发布由用户安装）。
-2. P1 起需要真正的 `config/hhpps/maps` 样例 + 一张 `.nbt`（用户提供或我用结构方块自建 demo 图）。
+2. P1 起需要真正的 `config/hhfps/maps` 样例 + 一张 `.nbt`（用户提供或我用结构方块自建 demo 图）。
 3. CI 环境（GitHub Actions + 服务器冒烟）在 P1 末尾搭。

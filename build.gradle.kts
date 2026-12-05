@@ -4,7 +4,7 @@ plugins {
     id("net.neoforged.moddev") version "2.0.149"
 }
 
-group = "com.hhpps"
+group = "com.hhfps"
 version = "0.1.0"
 
 java {
@@ -32,16 +32,16 @@ neoForge {
         }
         create("server") {
             server()
-            // Headless smoke test: HHPP_SELFTEST=true ./gradlew runServer
-            val selftest = System.getenv("HHPP_SELFTEST")
+            // Headless smoke test: HHFPS_SELFTEST=true ./gradlew runServer
+            val selftest = System.getenv("HHFPS_SELFTEST")
             if (!selftest.isNullOrEmpty()) {
-                systemProperty("hhpps.devtools.selftest", selftest)
+                systemProperty("hhfps.devtools.selftest", selftest)
             }
         }
     }
 
     mods {
-        create("hhpps") {
+        create("hhfps") {
             sourceSet(sourceSets.main.get())
         }
     }

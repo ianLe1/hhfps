@@ -5,6 +5,6 @@ pluginManagement {
     }
 }
 
-rootProject.name = "hhpps"
+rootProject.name = "hhfps"
 
 include(":core")

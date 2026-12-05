@@ -35,7 +35,7 @@ def download(item):
     url = f"https://bmclapi2.bangbang93.com/assets/{h[:2]}/{h}"
     for attempt in range(3):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "hhpps-asset-fetcher"})
+            req = urllib.request.Request(url, headers={"User-Agent": "hhfps-asset-fetcher"})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = resp.read()
             if hashlib.sha1(data).hexdigest() != h:
