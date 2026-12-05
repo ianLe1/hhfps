@@ -4,7 +4,9 @@ import com.hhfps.config.HhfpsConfig
 import com.hhfps.net.HhfpsPackets
 import com.hhfps.registry.HhfpsAttributes
 import net.neoforged.bus.api.IEventBus
+import net.neoforged.api.distmarker.Dist
 import net.neoforged.fml.ModContainer
+import net.neoforged.fml.loading.FMLEnvironment
 import net.neoforged.fml.common.Mod
 import net.neoforged.fml.config.ModConfig
 import net.neoforged.neoforge.common.NeoForge
@@ -42,6 +44,10 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
 
         modEventBus.addListener<RegisterPayloadHandlersEvent> { event ->
             HhfpsPackets.register(event)
+        }
+
+        if (FMLEnvironment.dist == Dist.CLIENT) {
+            com.hhfps.client.HhfpsClient.register(modEventBus)
         }
 
         NeoForge.EVENT_BUS.addListener<ServerStartingEvent> { MatchEvents.onServerStarting(it) }

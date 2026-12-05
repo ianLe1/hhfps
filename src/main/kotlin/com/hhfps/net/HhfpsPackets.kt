@@ -30,8 +30,10 @@ object HhfpsPackets {
             MatchStatePayload.STREAM_CODEC,
             object : IPayloadHandler<MatchStatePayload> {
                 override fun handle(payload: MatchStatePayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
-                    // P0 stub: client-side match HUD state will be applied in P1.
-                    LOGGER.debug("received match state: {}", payload.state)
+                    LOGGER.info("client received match_state {}", payload.state)
+                    runCatching {
+                        net.neoforged.neoforge.network.PacketDistributor.sendToServer(SyncTestPayload("ack:match_state"))
+                    }
                 }
             },
         )
@@ -79,6 +81,35 @@ object HhfpsPackets {
                 }
             },
         )
+
+        registrar.playToClient(
+            QueueStatusPayload.TYPE,
+            QueueStatusPayload.STREAM_CODEC,
+            object : IPayloadHandler<QueueStatusPayload> {
+                override fun handle(
+                    payload: QueueStatusPayload,
+                    context: net.neoforged.neoforge.network.handling.IPayloadContext,
+                ) {
+                    context.enqueueWork { com.hhfps.client.MatchUi.handleStatus(payload) }
+                }
+            },
+        )
+
+        registrar.playToServer(
+            QueueActionPayload.TYPE,
+            QueueActionPayload.STREAM_CODEC,
+            object : IPayloadHandler<QueueActionPayload> {
+                override fun handle(
+                    payload: QueueActionPayload,
+                    context: net.neoforged.neoforge.network.handling.IPayloadContext,
+                ) {
+                    val player = context.player() as? net.minecraft.server.level.ServerPlayer ?: return
+                    context.enqueueWork {
+                        com.hhfps.common.match.MatchManager.onQueueAction(payload.action, payload.preferredMap, player)
+                    }
+                }
+            },
+        )
     }
 
     /** S2C: coarse match lifecycle state broadcast (P1 expands this into a full snapshot). */
@@ -107,6 +138,49 @@ object HhfpsPackets {
                     ByteBufCodecs.BOOL, LoadingOverlayPayload::show,
                     ByteBufCodecs.STRING_UTF8, LoadingOverlayPayload::text,
                     ::LoadingOverlayPayload,
+                )
+        }
+    }
+
+    /** S2C: queue/match status snapshot; also used to open the match menu (open=true). */
+    class QueueStatusPayload(
+        val open: Boolean,
+        val queueSize: Int,
+        val inQueue: Boolean,
+        val inMatch: Boolean,
+        val maps: String,
+    ) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<QueueStatusPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<QueueStatusPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("queue_status"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, QueueStatusPayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.BOOL, QueueStatusPayload::open,
+                    ByteBufCodecs.VAR_INT, QueueStatusPayload::queueSize,
+                    ByteBufCodecs.BOOL, QueueStatusPayload::inQueue,
+                    ByteBufCodecs.BOOL, QueueStatusPayload::inMatch,
+                    ByteBufCodecs.STRING_UTF8, QueueStatusPayload::maps,
+                    ::QueueStatusPayload,
+                )
+        }
+    }
+
+    /** C2S: queue intent. action = join | leave | status. */
+    class QueueActionPayload(val action: String, val preferredMap: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<QueueActionPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<QueueActionPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("queue_action"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, QueueActionPayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.STRING_UTF8, QueueActionPayload::action,
+                    ByteBufCodecs.STRING_UTF8, QueueActionPayload::preferredMap,
+                    ::QueueActionPayload,
                 )
         }
     }

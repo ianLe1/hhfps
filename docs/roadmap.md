@@ -27,8 +27,9 @@
 
 验收：命令可开一场 5v5v5，结构正确落位，出界被传回，对局结束整图复位重启无残留。
 
-### P1b GUI/组队/bot
-- `MatchMenuScreen`（选图→入队→状态）、`PartyService`、`MatchAssignedPayload`、比分 HUD；
+### P1b GUI/组队/bot（进行中：P1b-1 已完成 2026-12-05）
+- ✅ `MatchMenuScreen`（选图循环 + 加入/离开队列 + 状态行，M 键或 `/hhfps menu` 打开，`QueueStatusPayload` S2C 同步）；✅ 加载黑屏 `LoadingOverlayLayer`；✅ 客户端 GUI 与真实客户端同步验证；
+- ⏳ `PartyService`、`MatchAssignedPayload`、比分 HUD；
 - `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
 - 中途加入/观战/掉线 2 分钟宽限。
 

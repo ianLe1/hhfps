@@ -74,6 +74,7 @@ object MatchManager {
         }
         queue[player.uuid] = preferredMap
         player.sendSystemMessage(Component.literal("已加入匹配队列（等待中：${queue.size} 人）"))
+        broadcastQueueStatus()
         return true
     }
 
@@ -83,6 +84,7 @@ object MatchManager {
             return false
         }
         player.sendSystemMessage(Component.literal("已离开匹配队列"))
+        broadcastQueueStatus()
         return true
     }
 
@@ -91,6 +93,42 @@ object MatchManager {
     }
 
     fun instanceOf(player: ServerPlayer): MatchInstance? = playerMatch[player.uuid]
+
+    // ---- queue UI sync (P1b) ----
+
+    private val menuProbeTicks: MutableMap<UUID, Int> = HashMap()
+
+    fun onQueueAction(action: String, preferredMap: String, player: ServerPlayer) {
+        when (action) {
+            "join" -> if (enqueue(player, preferredMap.ifBlank { null })) broadcastQueueStatus()
+            "leave" -> if (dequeue(player)) broadcastQueueStatus()
+        }
+        sendQueueStatus(player, open = action == "status")
+    }
+
+    fun scheduleMenuProbe(player: ServerPlayer, ticks: Int = 60) {
+        menuProbeTicks[player.uuid] = ticks
+    }
+
+    fun queueMapsString(): String = MapCatalog.all().joinToString("\n") { "${it.id}|${it.displayName}" }
+
+    fun sendQueueStatus(player: ServerPlayer, open: Boolean) {
+        val payload = HhfpsPackets.QueueStatusPayload(
+            open = open,
+            queueSize = queue.size,
+            inQueue = queue.containsKey(player.uuid),
+            inMatch = playerMatch.containsKey(player.uuid),
+            maps = queueMapsString(),
+        )
+        PacketDistributor.sendToPlayer(player, payload)
+    }
+
+    fun broadcastQueueStatus() {
+        val srv = server ?: return
+        for (p in srv.playerList.players) {
+            sendQueueStatus(p, open = false)
+        }
+    }
 
     fun isMatchLevel(level: Level): Boolean = matches.any { it.level === level }
 
@@ -102,6 +140,22 @@ object MatchManager {
         if (server !== s) return
         if (++queueCooldown % 20 == 0) {
             maybeStartQueueMatch()
+        }
+        if (menuProbeTicks.isNotEmpty()) {
+            val iter = menuProbeTicks.entries.iterator()
+            while (iter.hasNext()) {
+                val e = iter.next()
+                val remaining = e.value - 1
+                if (remaining <= 0) {
+                    iter.remove()
+                    s.playerList.getPlayer(e.key)?.let { p ->
+                        sendQueueStatus(p, open = true)
+                        LOGGER.info("menu probe sent to {}", p.gameProfile.name)
+                    }
+                } else {
+                    e.setValue(remaining)
+                }
+            }
         }
         matches.toList().forEach { m ->
             if (!m.tick()) releaseMatch(m)
@@ -170,6 +224,7 @@ object MatchManager {
         }
         matches += instance
         sendOverlay(instance, false, "")
+        broadcastQueueStatus()
         LOGGER.info("match started: map={} dim={} players={}", map.id, dim.location(), players.size)
         return instance
     }
@@ -188,6 +243,7 @@ object MatchManager {
         matches.remove(instance)
         instance.allPlayers.forEach { playerMatch.remove(it) }
         allocator?.release(instance.dimension)
+        broadcastQueueStatus()
         LOGGER.info("match released: dim={}", instance.dimension.location())
     }
 

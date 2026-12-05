@@ -41,6 +41,10 @@ neoForge {
             if (!selftestMap.isNullOrEmpty()) {
                 systemProperty("hhfps.devtools.selftestmap", selftestMap)
             }
+            val menuprobe = System.getenv("HHFPS_MENUPROBE")
+            if (!menuprobe.isNullOrEmpty()) {
+                systemProperty("hhfps.devtools.menuprobe", menuprobe)
+            }
         }
     }
 

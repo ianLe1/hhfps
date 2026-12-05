@@ -138,3 +138,13 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 6. 复测方法：`HHFPS_SELFTEST` 不启用，服务端 `runServer` 常驻；客户端
    `prismlauncher -l <instance-id> -s localhost:25565 -o <name>` 自动进服；
    服务端日志 grep `sync probe sent|sync ack` 即可验证双向同步。
+
+## 2026-12-05 P1b-1：客户端匹配菜单（已与真实客户端验证）
+
+- 客户端：M 键 / `/hhfps menu` 打开 `MatchMenuScreen`（选图循环、加入/离开队列、状态行）；
+  `QueueStatusPayload` S2C 同步队列人数/地图列表/自身状态；`LoadingOverlayLayer` 全屏黑屏过场。
+- 服务端：`QueueActionPayload`（join/leave/status）→ `MatchManager.onQueueAction`；队列变化广播状态；
+  `/hhfps menu` 命令；dev 菜单探针 `HHFPS_MENUPROBE=true`（玩家登录 3 秒后自动打开菜单）。
+- 验证：PrismLauncher 客户端进服后日志 `opening match menu (maps=1 queue=0)`，
+  服务端 `menu probe sent to Tester`；客户端稳定运行无崩溃。
+- 注：Wayland 下 `ffmpeg x11grab` 无法抓取游戏窗口（黑图），截图验证受限，靠日志验证。

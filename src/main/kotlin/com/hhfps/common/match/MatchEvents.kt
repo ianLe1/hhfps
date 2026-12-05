@@ -67,6 +67,9 @@ object MatchEvents {
     fun onLogin(event: PlayerEvent.PlayerLoggedInEvent) {
         val player = event.entity as? ServerPlayer ?: return
         MatchManager.sendSyncProbe(player)
+        if (System.getProperty("hhfps.devtools.menuprobe") == "true") {
+            MatchManager.scheduleMenuProbe(player)
+        }
     }
 
     fun onLogout(event: PlayerEvent.PlayerLoggedOutEvent) {

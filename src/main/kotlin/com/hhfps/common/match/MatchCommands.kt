@@ -33,6 +33,7 @@ object MatchCommands {
         )
 
         root.then(Commands.literal("status").executes { ctx -> status(ctx.source) })
+        root.then(Commands.literal("menu").executes { ctx -> menu(ctx.source) })
 
         root.then(
             Commands.literal("reload")
@@ -91,6 +92,12 @@ object MatchCommands {
         val player = source.player
         if (player == null) return fail(source, "只有玩家可以使用该命令")
         return if (MatchManager.dequeue(player)) 1 else 0
+    }
+
+    private fun menu(source: CommandSourceStack): Int {
+        val player = source.player ?: return fail(source, "只有玩家可以使用该命令")
+        MatchManager.sendQueueStatus(player, open = true)
+        return 1
     }
 
     private fun status(source: CommandSourceStack): Int {
