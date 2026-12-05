@@ -27,6 +27,8 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var tabAnimTo = 0
     private var tabAnimStart = 0L
     private var loggedPanel = false
+    private var initialTabApplied = false
+    private val loadoutPanel = LoadoutPanel()
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -82,6 +84,10 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
 
     override fun init() {
         computeLayout()
+        if (!initialTabApplied) {
+            initialTabApplied = true
+            System.getenv("HHFPS_TAB")?.toIntOrNull()?.let { selectedTab = it.coerceIn(0, 4) }
+        }
         val aw = (width - 272 - 40).coerceIn(120, 280)
         addressBox = EditBox(font, 272, height - 72, aw, 18, Component.literal("服务器地址"))
         addressBox.setMaxLength(128)
@@ -103,6 +109,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         contentPose.translate(0.0, slide.toDouble(), 0.0)
         when (selectedTab) {
             0 -> drawMatchmaking(guiGraphics, mouseX, mouseY, t)
+            1 -> drawLoadout(guiGraphics, mouseX, mouseY)
             else -> drawComingSoon(guiGraphics)
         }
         contentPose.popPose()
@@ -215,6 +222,15 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.smallLabel(g, font, "ENTER 快速匹配", r.x + 12, r.y + r.h - 16, 0x66101010)
     }
 
+    private fun drawLoadout(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        val x = contentX
+        val top = contentTop - 62
+        val right = if (opRect.w > 0) opRect.x - 16 else width - 40
+        val w = (right - x).coerceAtLeast(220)
+        val h = (height - top - (if (compact) 34 else 46)).coerceAtLeast(160)
+        loadoutPanel.render(g, x, top, w, h, mouseX, mouseY)
+    }
+
     private fun drawComingSoon(g: GuiGraphics) {
         val x = contentX
         UiKit.bigText(g, font, "即将推出", x, 130, 1.6f, UiKit.WHITE)
@@ -310,6 +326,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             if (selectedTab == 0) {
                 if (startRect.contains(x, y)) { UiKit.click(); onStartMatch(); return true }
             }
+            if (selectedTab == 1 && loadoutPanel.mouseClicked(x, y, button)) return true
         }
         return false
     }

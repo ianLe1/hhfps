@@ -21,6 +21,7 @@ object HhfpsClient {
     private var menuAutoMatchTicks = 0
     private var matchCaptureTicks = 0
     private var matchCaptured = false
+    private var autoLoadoutSent = false
     private var hubCaptureTicks = 0
     private var hubCaptured = false
 
@@ -50,7 +51,7 @@ object HhfpsClient {
             }
             if (System.getenv("HHFPS_AUTOMATCH") == "1" && MatchmakerClient.phase == MatchmakerClient.Phase.IDLE) {
                 menuAutoMatchTicks++
-                if (menuAutoMatchTicks == 60) {
+                if (menuAutoMatchTicks == 300) {
                     com.hhfps.HhfpsMod.LOGGER.info("auto-match: queueing as {}", name)
                     MatchmakerClient.join(name, "")
                 }
@@ -109,6 +110,41 @@ object HhfpsClient {
         ) { comp ->
             com.hhfps.HhfpsMod.LOGGER.info("after-disconnect screenshot saved: {}", comp?.string)
         }
+    }
+
+    /**
+     * Dev helper (env `HHFPS_AUTOLOADOUT`): after the server syncs the gun list on login, push a
+     * loadout without clicking the UI. Used by the automated end-to-end test.
+     */
+    fun maybeAutoLoadout() {
+        if (autoLoadoutSent) return
+        val spec = System.getenv("HHFPS_AUTOLOADOUT")
+        if (spec.isNullOrBlank()) return
+        if (com.hhfps.client.ClientState.knownGunIds().isEmpty()) return
+        autoLoadoutSent = true
+        sendAutoLoadout(spec)
+    }
+
+    /** Dev helper: build a loadout from `gun,gun,gun` (+ optional attachments) and send it. */
+    private fun sendAutoLoadout(spec: String) {
+        val ids = spec.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        fun gunAt(i: Int) = ids.getOrNull(i)?.let { com.hhfps.core.GunSpec(it) }
+        var loadout = com.hhfps.core.Loadout(
+            primary = gunAt(0),
+            secondary = gunAt(1),
+            tactical = gunAt(2),
+        )
+        val attSpec = System.getenv("HHFPS_AUTOLOADOUT_ATT")
+        if (!attSpec.isNullOrBlank()) {
+            val atts = attSpec.split(';').mapNotNull { entry ->
+                val parts = entry.split('=', limit = 2)
+                if (parts.size == 2) parts[0].trim() to parts[1].trim() else null
+            }.toMap()
+            loadout = loadout.copy(primary = loadout.primary?.copy(attachments = atts))
+        }
+        val code = com.hhfps.core.LoadoutCodec.encode(loadout)
+        com.hhfps.HhfpsMod.LOGGER.info("auto-loadout: sending {} -> {}", spec, code.take(32))
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(code))
     }
 
     fun register(modEventBus: IEventBus) {

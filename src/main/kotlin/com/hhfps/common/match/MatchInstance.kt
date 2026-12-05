@@ -73,6 +73,8 @@ class MatchInstance(
         player.inventory.clearContent()
         player.setHealth(player.maxHealth)
         player.teleportTo(lvl, sp.x + 0.5, sp.y.toDouble(), sp.z + 0.5, 0f, 0f)
+        // hand out the player's own loadout right after the inventory wipe
+        com.hhfps.common.loadout.LoadoutService.giveLoadout(player)
     }
 
     /** Called from the tick loop. Returns false once the instance is fully dead. */

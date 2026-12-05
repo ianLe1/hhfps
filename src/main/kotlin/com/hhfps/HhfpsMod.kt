@@ -57,7 +57,12 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { MatchCommands.register(it) }
         NeoForge.EVENT_BUS.addListener<LivingDeathEvent> { MatchEvents.onDeath(it) }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
-        NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> { MatchEvents.onLogin(it) }
+        NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> {
+            MatchEvents.onLogin(it)
+            (it.entity as? net.minecraft.server.level.ServerPlayer)?.let { p ->
+                com.hhfps.common.loadout.LoadoutService.onLogin(p)
+            }
+        }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { MatchEvents.onLogout(it) }
         NeoForge.EVENT_BUS.addListener<BlockEvent.BreakEvent> { MatchEvents.onBreak(it) }
         NeoForge.EVENT_BUS.addListener<BlockEvent.EntityPlaceEvent> { MatchEvents.onPlace(it) }

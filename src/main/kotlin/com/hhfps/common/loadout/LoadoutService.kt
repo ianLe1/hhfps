@@ -1,0 +1,139 @@
+package com.hhfps.common.loadout
+
+import com.hhfps.HhfpsMod
+import com.hhfps.core.GunSpec
+import com.hhfps.core.Loadout
+import com.hhfps.core.LoadoutCodec
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.item.ItemStack
+import net.neoforged.neoforge.network.PacketDistributor
+
+/**
+ * Server-side loadout authority: validates codes, persists them, hands guns out on match start and
+ * keeps the owning client in sync. The client is never trusted: every id is re-validated against
+ * the TaCZ index and unknown guns/attachments are dropped (and reported) instead of failing.
+ */
+object LoadoutService {
+
+    /** Marker slot layout inside the hotbar. */
+    private const val SLOT_PRIMARY = 0
+    private const val SLOT_SECONDARY = 1
+    private const val SLOT_TACTICAL = 2
+    private const val SLOT_AMMO_FIRST = 3
+    private const val AMMO_STACKS = 3
+
+    data class Sanitized(val loadout: Loadout, val droppedGuns: List<String>, val droppedAttachments: Int)
+
+    /** Drop anything the current mod set cannot build (missing gun, missing attachment, no TaCZ). */
+    fun sanitize(loadout: Loadout): Sanitized {
+        var droppedGuns = 0
+        var droppedAttachments = 0
+        val missingGuns = mutableListOf<String>()
+        fun clean(spec: GunSpec?): GunSpec? {
+            if (spec == null) return null
+            if (!TaczBridge.isGun(spec.gunId)) {
+                droppedGuns++
+                missingGuns += spec.gunId
+                return null
+            }
+            val kept = spec.attachments.filter { (_, id) -> TaczBridge.isAttachment(id) }
+            droppedAttachments += spec.attachments.size - kept.size
+            return spec.copy(attachments = kept)
+        }
+        val clean2 = loadout.copy(
+            primary = clean(loadout.primary),
+            secondary = clean(loadout.secondary),
+            tactical = clean(loadout.tactical),
+        )
+        return Sanitized(clean2, missingGuns, droppedAttachments)
+    }
+
+    /** Fill the hotbar from the stored loadout. Called on match start (inventory has just been cleared). */
+    fun giveLoadout(player: ServerPlayer, loadout: Loadout = LoadoutStore.get(player)): Int {
+        val clean = sanitize(loadout).loadout
+        var given = 0
+        val inv = player.inventory
+        fun putGun(index: Int, spec: GunSpec?) {
+            if (spec == null) return
+            val stack = TaczBridge.buildGun(spec) ?: return
+            inv.setItem(index, stack)
+            given++
+        }
+        putGun(SLOT_PRIMARY, clean.primary)
+        putGun(SLOT_SECONDARY, clean.secondary)
+        putGun(SLOT_TACTICAL, clean.tactical)
+
+        // ammo: a few spare stacks for each equipped gun, sized from the gun's magazine
+        var ammoSlot = SLOT_AMMO_FIRST
+        for (slot in Loadout.GUN_SLOTS) {
+            val spec = clean.gunOf(slot) ?: continue
+            val ammoId = TaczBridge.gunAmmoId(spec.gunId) ?: continue
+            repeat(AMMO_STACKS) {
+                if (ammoSlot > 8) return@repeat
+                val ammo = TaczBridge.buildAmmo(ammoId, 64) ?: return@repeat
+                inv.setItem(ammoSlot, ammo)
+                ammoSlot++
+                given++
+            }
+        }
+        val special = clean.special
+        if (special.isNotBlank()) {
+            player.persistentData.putString("hhfps_special_equip", special)
+        } else {
+            player.persistentData.remove("hhfps_special_equip")
+        }
+        HhfpsMod.LOGGER.info(
+            "gave loadout to {}: {} item(s) (primary={} secondary={} tactical={} special={})",
+            player.gameProfile.name, given,
+            clean.primary?.gunId, clean.secondary?.gunId, clean.tactical?.gunId, special,
+        )
+        return given
+    }
+
+    /** Handle a client-supplied code: validate, store, answer with the canonical state. */
+    fun handleSetCode(player: ServerPlayer, code: String) {
+        if (code.isBlank()) {
+            LoadoutStore.set(player, Loadout())
+            sync(player, ok = true, message = "已清空配装")
+            return
+        }
+        when (val decoded = LoadoutCodec.decode(code)) {
+            is LoadoutCodec.DecodeResult.Err -> sync(player, ok = false, message = decoded.reason)
+            is LoadoutCodec.DecodeResult.Ok -> {
+                val s = sanitize(decoded.loadout)
+                LoadoutStore.set(player, s.loadout)
+                val msg = buildString {
+                    if (!TaczBridge.available) {
+                        append("未检测到 TACZ：配装已保存但进对局不会发枪")
+                    } else if (s.droppedGuns.isNotEmpty()) {
+                        append("已忽略未知枪械：${s.droppedGuns.joinToString("、")}")
+                        if (s.droppedAttachments > 0) append("（另有 ${s.droppedAttachments} 个配件无效）")
+                    } else if (s.droppedAttachments > 0) {
+                        append("已忽略 ${s.droppedAttachments} 个无效配件")
+                    } else {
+                        append("配装已保存")
+                    }
+                }
+                HhfpsMod.LOGGER.info("loadout accepted for {} ({})", player.gameProfile.name, msg)
+                sync(player, ok = true, message = msg)
+                // mid-match change: hand the new kit out immediately
+                val instance = com.hhfps.common.match.MatchManager.instanceOf(player)
+                if (instance != null) {
+                    player.inventory.clearContent()
+                    giveLoadout(player, s.loadout)
+                }
+            }
+        }
+    }
+
+    /** Push the canonical loadout + the gun list the client may pick from. */
+    fun sync(player: ServerPlayer, ok: Boolean, message: String) {
+        val code = runCatching { LoadoutCodec.encode(LoadoutStore.get(player)) }.getOrDefault("")
+        val guns = TaczBridge.gunIds().joinToString("\n")
+        PacketDistributor.sendToPlayer(player, com.hhfps.net.HhfpsPackets.LoadoutSyncPayload(code, ok, message, guns))
+    }
+
+    fun onLogin(player: ServerPlayer) {
+        sync(player, ok = true, message = if (TaczBridge.available) "配装已同步" else "未检测到 TACZ")
+    }
+}

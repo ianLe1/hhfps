@@ -20,6 +20,30 @@ object ClientState {
     @Volatile
     var inMatch: Boolean = false
 
+    /** Canonical loadout code from the server (empty = nothing saved yet). */
+    @Volatile
+    var loadoutCode: String = ""
+
+    /** One gun id per line: what the client may pick from (TaCZ index snapshot from the server). */
+    @Volatile
+    var knownGuns: String = ""
+
+    /** Last loadout status message from the server (kept for the UI status line). */
+    @Volatile
+    var loadoutMessage: String = ""
+
+    /** Timestamp of the last loadout sync, used for a short "saved" flash in the UI. */
+    @Volatile
+    var loadoutSyncedAt: Long = 0L
+
+    fun onLoadoutSync(code: String, message: String) {
+        loadoutCode = code
+        loadoutMessage = message
+        loadoutSyncedAt = System.currentTimeMillis()
+    }
+
+    fun knownGunIds(): List<String> = knownGuns.split('\n').filter { it.isNotBlank() }
+
     /** Short notice shown on the main menu after leaving / losing a server connection. */
     @Volatile
     var lastNotice: String? = null

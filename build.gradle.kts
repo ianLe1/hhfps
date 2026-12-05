@@ -65,6 +65,9 @@ sourceSets {
 }
 
 dependencies {
+    // Compile-time only: the mod must run without TaCZ installed (every call is guarded by
+    // ModList.isLoaded("tacz") and lives in a separate class so absent classes are never linked).
+    compileOnly(files("libs/tacz-neoforge-1.21.1-1.2.0-hotfix.jar"))
 
     // Third-party integration mods (TaCZ / ParCool / Xaero / Plasmo Voice) are wired per-phase
     // from jars dropped into ./libs (see docs/roadmap.md P0-P6).

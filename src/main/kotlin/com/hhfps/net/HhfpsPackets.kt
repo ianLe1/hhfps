@@ -115,6 +115,38 @@ object HhfpsPackets {
         )
 
         registrar.playToServer(
+            SetLoadoutPayload.TYPE,
+            SetLoadoutPayload.STREAM_CODEC,
+            object : IPayloadHandler<SetLoadoutPayload> {
+                override fun handle(payload: SetLoadoutPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    val player = context.player() as? net.minecraft.server.level.ServerPlayer ?: return
+                    context.enqueueWork {
+                        com.hhfps.common.loadout.LoadoutService.handleSetCode(player, payload.code)
+                    }
+                }
+            },
+        )
+
+        registrar.playToClient(
+            LoadoutSyncPayload.TYPE,
+            LoadoutSyncPayload.STREAM_CODEC,
+            object : IPayloadHandler<LoadoutSyncPayload> {
+                override fun handle(payload: LoadoutSyncPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork {
+                        com.hhfps.client.ClientState.onLoadoutSync(payload.code, payload.message)
+                        com.hhfps.client.ClientState.knownGuns = payload.guns
+                        com.hhfps.client.HhfpsClient.maybeAutoLoadout()
+                        LOGGER.info(
+                            "loadout sync: ok={} guns={} code={} msg={}",
+                            payload.ok, payload.guns.lines().count { it.isNotBlank() },
+                            payload.code.take(24), payload.message,
+                        )
+                    }
+                }
+            },
+        )
+
+        registrar.playToServer(
             QueueActionPayload.TYPE,
             QueueActionPayload.STREAM_CODEC,
             object : IPayloadHandler<QueueActionPayload> {
@@ -192,6 +224,42 @@ object HhfpsPackets {
 
             /** Payload that tells the client to hide the HUD (match finished / left). */
             fun idle(): MatchHudPayload = MatchHudPayload(false, 0, 0, IntArray(0), -1, 0, 0, 0)
+        }
+    }
+
+    /** C2S: the player's chosen loadout, as a `HHL1.` share code (server re-validates everything). */
+    class SetLoadoutPayload(val code: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<SetLoadoutPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<SetLoadoutPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("set_loadout"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetLoadoutPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SetLoadoutPayload::code, ::SetLoadoutPayload)
+        }
+    }
+
+    /** S2C: canonical loadout (code), a human readable status and the gun list the client may pick. */
+    class LoadoutSyncPayload(
+        val code: String,
+        val ok: Boolean,
+        val message: String,
+        val guns: String,
+    ) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<LoadoutSyncPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<LoadoutSyncPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("loadout_sync"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, LoadoutSyncPayload> = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, LoadoutSyncPayload::code,
+                ByteBufCodecs.BOOL, LoadoutSyncPayload::ok,
+                ByteBufCodecs.STRING_UTF8, LoadoutSyncPayload::message,
+                ByteBufCodecs.STRING_UTF8, LoadoutSyncPayload::guns,
+                ::LoadoutSyncPayload,
+            )
         }
     }
 

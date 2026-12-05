@@ -43,14 +43,22 @@
 
 验收：端到端跑通"开服 → 入队 → 进图 → 打完 → 结算 → 回大厅"。
 
-## P2 装备/配枪（TACZ）
+## P2 装备/配枪（TACZ）——✅ 核心已完成（2026-12-05）
 
-- `Loadout` 模型与 `set_loadout` 包；对局开始时发装备（4 槽：主/副/战术/特殊）；
-- `GunCodec`（schemas §2）+ 单测（编解码往返、非法输入 fuzz）;
-- `TaczBridge`：`GunItemBuilder` 重建 + 白名单校验；`ChangeGunPropertyEvent` 挂钩预留；
-- `GunRackScreen`/`LoadoutScreen`：列表、命名保存、复制/粘贴改枪码、错误提示；`GunPresetStore`（DB）+ 登录同步。
+- ✅ `Loadout` 4 槽模型 + `LoadoutCodec`（`HHL1.` 多槽码，CRC32，纯 Kotlin，9 个单测）：
+  主/副/战术=枪械+配件，特殊=装备 id；`core/src/main/kotlin/com/hhfps/core/Loadout.kt`。
+- ✅ `TaczBridge`/`TaczImpl`：`GunItemBuilder` 重建枪 + 配件、`AmmoItemBuilder` 发弹、
+  `TimelessAPI.getCommonGunIndex/AllCommonGunIndex` 做**白名单校验**与枪列表（实测 70 把）；
+  TACZ 未安装时全部安全降级（`compileOnly` 依赖 + 类隔离）。
+- ✅ 服务端权威 `LoadoutService`：`sanitize()` 丢弃未知枪/无效配件并回报、持久化到玩家
+  `persistentData`（重启保留）、**对局开始按配装发枪发弹**（实测 8 件：hk416d/ak47/uzi＋弹匣×3），
+  对局中途改配装立即补发、登录自动 sync。
+- ✅ `SetLoadoutPayload` / `LoadoutSyncPayload`（含枪列表快照）+ 客户端 `ClientState` 缓存。
+- ✅ 主菜单「配装 LOADOUT」页（`LoadoutPanel`）：4 槽点击选中、枪列表翻页、
+  保存/载入预设（`config/hhfps/loadouts.json`）、复制改枪码、粘贴导入、清空、状态提示。
+- ⏳ 改枪台 GUI（可视化拖配件）、枪械等级与解锁、`ChangeGunPropertyEvent` 钩子。
 
-验收：任意两把合法枪生成改枪码 → 友人导入 → 进对局装备一致；非法码被拒绝并提示。
+验收：✅ 改枪码生成→服务端校验→保存→进对局拿到同一套枪（已实测）。
 
 ## P3 重生 + 雷达/共享标记
 

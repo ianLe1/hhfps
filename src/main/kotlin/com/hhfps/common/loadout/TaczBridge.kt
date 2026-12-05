@@ -1,0 +1,28 @@
+package com.hhfps.common.loadout
+
+import com.hhfps.core.GunSpec
+import net.minecraft.world.item.ItemStack
+import net.neoforged.fml.ModList
+
+/**
+ * Safe facade over TaCZ: every entry point is guarded, so the mod keeps working when TaCZ is not
+ * installed (loadout slots simply give nothing and the UI shows "未检测到 TaCZ").
+ */
+object TaczBridge {
+    const val MOD_ID = "tacz"
+
+    val available: Boolean get() = ModList.get().isLoaded(MOD_ID)
+
+    fun gunIds(): List<String> = if (!available) emptyList() else runCatching { TaczImpl.gunIds() }.getOrDefault(emptyList())
+
+    fun isGun(id: String): Boolean = available && runCatching { TaczImpl.isGun(id) }.getOrDefault(false)
+
+    fun isAttachment(id: String): Boolean = available && runCatching { TaczImpl.isAttachment(id) }.getOrDefault(false)
+
+    fun gunAmmoId(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunAmmoId(gunId) }.getOrNull()
+
+    fun buildGun(spec: GunSpec): ItemStack? = if (!available) null else runCatching { TaczImpl.buildGun(spec) }.getOrNull()
+
+    fun buildAmmo(ammoId: String, count: Int): ItemStack? =
+        if (!available) null else runCatching { TaczImpl.buildAmmo(ammoId, count) }.getOrNull()
+}
