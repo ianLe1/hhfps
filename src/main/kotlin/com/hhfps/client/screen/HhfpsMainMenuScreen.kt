@@ -32,6 +32,8 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var btnPartyA = Rect(0, 0, 0, 0)
     private var btnPartyB = Rect(0, 0, 0, 0)
     private var btnRange = Rect(0, 0, 0, 0)
+    private var inviteRects: List<Pair<String, Rect>> = emptyList()
+    private var onlineRects: List<Pair<String, Rect>> = emptyList()
 
     private data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
@@ -217,6 +219,49 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             partyButton(g, btnPartyA, "创建队伍", mouseX, mouseY)
             partyButton(g, btnPartyB, "加入队伍(剪贴板)", mouseX, mouseY)
         }
+
+        // ---- party invites (one click to accept) ----
+        var y2 = py + 24
+        val inviteList = MatchmakerClient.pendingInvites()
+        inviteRects = emptyList()
+        if (inviteList.isNotEmpty()) {
+            val irec = mutableListOf<Pair<String, Rect>>()
+            inviteList.take(2).forEach { (from, code) ->
+                UiKit.smallLabel(g, font, "$from 邀请你加入队伍 $code", startRect.x, y2, UiKit.ORANGE)
+                val acceptR = Rect(startRect.x + startRect.w - 96, y2 - 2, 44, 14)
+                val declineR = Rect(startRect.x + startRect.w - 48, y2 - 2, 44, 14)
+                partyButton(g, acceptR, "接受", mouseX, mouseY)
+                partyButton(g, declineR, "拒绝", mouseX, mouseY)
+                irec += "$from|accept" to acceptR
+                irec += "$from|decline" to declineR
+                y2 += 18
+            }
+            inviteRects = irec
+        }
+
+        // ---- online players (menu presence counts) ----
+        val me = Minecraft.getInstance().user.name.lowercase()
+        val players = MatchmakerClient.onlinePlayers().filter { it.first != me }
+        val header = if (players.isEmpty()) "在线 ONLINE · 暂无其他玩家" else "在线 ONLINE · ${players.size} 人（点击邀请入队）"
+        UiKit.smallLabel(g, font, header, startRect.x, y2 + 2, UiKit.DIM)
+        onlineRects = emptyList()
+        val orec = mutableListOf<Pair<String, Rect>>()
+        players.take(5).forEachIndexed { i, (name, state) ->
+            val r = Rect(startRect.x, y2 + 14 + i * 14, startRect.w.coerceAtMost(240), 13)
+            val hovered = r.contains(mouseX, mouseY)
+            if (hovered) g.fill(r.x, r.y - 1, r.right(), r.bottom(), 0x22FFFFFF)
+            val stateText = when (state) {
+                "in_game" -> "对局中"
+                "queued" -> "排队中"
+                "party" -> "组队中"
+                "assigned" -> "匹配成功"
+                else -> "主菜单"
+            }
+            g.drawString(font, name, r.x + 4, r.y + 1, 0xFFDDE2EA.toInt(), false)
+            UiKit.smallLabel(g, font, stateText, r.right() - 44, r.y + 1, UiKit.FAINT)
+            orec += name to r
+        }
+        onlineRects = orec
     }
 
     private fun partyButton(g: GuiGraphics, r: Rect, label: String, mouseX: Int, mouseY: Int) {
@@ -386,6 +431,23 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                     } else {
                         MatchmakerClient.createParty(name)
                     }
+                    return true
+                }
+                inviteRects.firstOrNull { it.second.contains(x, y) }?.let { (key, _) ->
+                    val from = key.substringBefore('|')
+                    val action = key.substringAfter('|')
+                    val me = Minecraft.getInstance().user.name
+                    if (action == "accept") MatchmakerClient.acceptInvite(me, from) else MatchmakerClient.declineInvite(me, from)
+                    return true
+                }
+                onlineRects.firstOrNull { it.second.contains(x, y) }?.let { (target, _) ->
+                    UiKit.click()
+                    val me = Minecraft.getInstance().user.name
+                    if (MatchmakerClient.partyCode.isBlank()) {
+                        MatchmakerClient.createParty(me)
+                        MatchmakerClient.message = "已创建队伍，正在邀请 $target…"
+                    }
+                    MatchmakerClient.invite(me, target)
                     return true
                 }
                 if (btnRange.contains(x, y)) {

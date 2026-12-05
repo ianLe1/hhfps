@@ -87,6 +87,7 @@ object MatchEvents {
         (event.entity as? ServerPlayer)?.let {
             MatchManager.onLogout(it)
             com.hhfps.common.range.RangeService.onLogout(it)
+            MatchmakerService.onPlayerLeave(it.gameProfile.name)
         }
     }
 }

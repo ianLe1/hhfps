@@ -46,6 +46,13 @@ object MatchmakerService {
         val members: MutableSet<String> = LinkedHashSet()
     }
 
+    /** name -> last tick we saw this player (menu polling counts as online). */
+    private val lastSeen = HashMap<String, Long>()
+    private const val PRESENCE_TTL_TICKS = 400L   // 20s without any request = offline
+
+    private data class Invite(val from: String, val code: String, val at: Long)
+    private val invites = HashMap<String, MutableList<Invite>>()
+
     private val parties = HashMap<String, Party>()
     private val partyOf = HashMap<String, String>()
 
@@ -80,6 +87,10 @@ object MatchmakerService {
         }
     }
 
+    fun onPlayerLeave(name: String) {
+        synchronized(lock) { lastSeen.remove(name.lowercase()) }
+    }
+
     fun stop() {
         http?.stop(0)
         http = null
@@ -92,6 +103,36 @@ object MatchmakerService {
 
     fun teamFor(pa: PendingAssignment, name: String, teamCount: Int): Int =
         pa.teamsByName[name.lowercase()]?.mod(teamCount) ?: 0
+
+    /** Record activity; anyone polling the status service (i.e. sitting in the main menu) is online. */
+    private fun touch(name: String) {
+        if (name.isBlank()) return
+        lastSeen[name.lowercase()] = server?.tickCount?.toLong() ?: 0L
+    }
+
+    /** name|state lines: in_game / queued / party / menu. */
+    private fun onlineString(): String = synchronized(lock) {
+        val now = server?.tickCount?.toLong() ?: 0L
+        val out = LinkedHashMap<String, String>()
+        server?.playerList?.players?.forEach { out[it.gameProfile.name.lowercase()] = "in_game" }
+        for ((name, tick) in lastSeen) {
+            if (now - tick > PRESENCE_TTL_TICKS) continue
+            if (out.containsKey(name)) continue
+            out[name] = when {
+                pendingByName.containsKey(name) -> "assigned"
+                queue.containsKey(name) -> "queued"
+                partyOf.containsKey(name) -> "party"
+                else -> "menu"
+            }
+        }
+        out.entries.joinToString("\n") { "${it.key}|${it.value}" }
+    }
+
+    /** "from|code" lines of pending party invites for this player. */
+    private fun invitesString(name: String): String = synchronized(lock) {
+        val now = server?.tickCount?.toLong() ?: 0L
+        invites[name.lowercase()]?.filter { now - it.at < 1200L }?.joinToString("\n") { "${it.from}|${it.code}" }.orEmpty()
+    }
 
     fun pendingCount(): Int = synchronized(lock) { pendingByName.values.toSet().count { it.instance == null } }
 
@@ -208,6 +249,7 @@ object MatchmakerService {
                 respond(ex, 200, statusJson(name))
                 return
             }
+            touch(name)
             val preferred = json.get("preferredMap")?.asString ?: ""
             synchronized(lock) {
                 val namesToQueue = LinkedHashSet<String>()
@@ -238,6 +280,7 @@ object MatchmakerService {
                 ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
                 ?.trim() ?: ""
             val name = param("name").lowercase()
+            touch(name)
             val action = param("action").ifBlank { "status" }
             if (name.isEmpty()) {
                 respond(ex, 400, mapOf("error" to "name required"))
@@ -266,6 +309,52 @@ object MatchmakerService {
                         party.members += name
                         partyOf[name] = code
                         LOGGER.info("party join: {} -> {} (size {})", name, code, party.members.size)
+                    }
+                }
+                "invite" -> {
+                    val target = param("target").lowercase()
+                    if (target.isBlank()) {
+                        respond(ex, 400, mapOf("error" to "target required"))
+                        return
+                    }
+                    touch(target)
+                    synchronized(lock) {
+                        val code = partyOf[name]
+                        val party = code?.let { parties[it] }
+                        if (party == null) {
+                            respond(ex, 409, mapOf("error" to "先创建队伍"))
+                            return
+                        }
+                        val list = invites.getOrPut(target) { mutableListOf() }
+                        list.removeIf { it.from == name }
+                        list += Invite(name, party.code, server?.tickCount?.toLong() ?: 0L)
+                        LOGGER.info("party invite: {} -> {} ({})", name, target, party.code)
+                    }
+                }
+                "accept" -> {
+                    val from = param("from").lowercase()
+                    synchronized(lock) {
+                        val list = invites[name]
+                        val invite = list?.firstOrNull { it.from == from }
+                        if (invite == null) {
+                            respond(ex, 404, mapOf("error" to "邀请已失效"))
+                            return
+                        }
+                        list.remove(invite)
+                        val party = parties[invite.code]
+                        if (party == null) {
+                            respond(ex, 404, mapOf("error" to "队伍已解散"))
+                            return
+                        }
+                        party.members += name
+                        partyOf[name] = invite.code
+                        LOGGER.info("party invite accepted: {} joined {}", name, invite.code)
+                    }
+                }
+                "decline" -> {
+                    val from = param("from").lowercase()
+                    synchronized(lock) {
+                        invites[name]?.removeIf { it.from == from }
                     }
                 }
                 "leave" -> {
@@ -318,6 +407,7 @@ object MatchmakerService {
             val query = ex.requestURI.query ?: ""
             val name = query.split('&').firstOrNull { it.startsWith("name=") }?.substringAfter("=")
                 ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }?.trim()?.lowercase() ?: ""
+            touch(name)
             respond(ex, 200, statusJson(name))
         } catch (t: Throwable) {
             runCatching { respond(ex, 500, mapOf("error" to (t.message ?: "error"))) }
@@ -386,6 +476,8 @@ object MatchmakerService {
             "partySize" to (party?.members?.size ?: 0),
             "partyLeader" to (party?.leader ?: ""),
             "partyMembers" to (party?.members?.toList() ?: emptyList<String>()),
+            "online" to onlineString(),
+            "invites" to invitesString(name),
         )
     }
 

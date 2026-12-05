@@ -42,6 +42,10 @@
   （`PendingAssignment.teamsByName`）；status 顺带返回 `partyCode/partySize/partyMembers`。
   主菜单「创建队伍 / 加入队伍(剪贴板邀请码) / 复制邀请码 / 离开队伍」。实测 alice+bob 一队 → 同一 match_1。
 - ✅ `MatchAssignedPayload`：开局横幅（地图名 + 模式 + 队伍 x 人数 + 你的队伍），5s 淡出。
+- ✅ **快捷邀请在线玩家**：匹配服务记录 presence（**主菜单轮询 status 即算在线**，20s 无请求判离线），
+  `status` 返回 `online`（`name|state`：in_game/queued/party/assigned/menu）与 `invites`（`from|code`）；
+  主菜单「在线 ONLINE」列表点人名一键邀请（没队伍时自动建队），被邀请者主菜单顶部出现
+  `X 邀请你加入队伍 CODE` + 接受/拒绝。实测：alice 建队 7QEG → 邀请 bob → bob 看到邀请并接受 → 同队。
 - ⏳ bot 填充（`BotManager`：假玩家实体 + 简化 AI）、中途加入/观战/掉线宽限；
 - `BotManager`：`Bot` 实体（玩家模型渲染 + 简单游走/瞄准/开火 AI，使用与真人同源的枪械逻辑）；
 - 中途加入/观战/掉线 2 分钟宽限。

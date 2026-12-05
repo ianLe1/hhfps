@@ -45,6 +45,14 @@ object MatchmakerClient {
     @Volatile
     var partySize: Int = 0
 
+    /** "name|state" lines of players currently online (menu polling counts). */
+    @Volatile
+    var online: String = ""
+
+    /** "from|code" lines of pending party invites addressed to us. */
+    @Volatile
+    var invites: String = ""
+
     @Volatile
     private var busy = false
 
@@ -53,6 +61,31 @@ object MatchmakerClient {
         .build()
 
     /** Create a party (returns the code through [partyCode] once the response lands). */
+    /** Online players as (name, state) pairs. */
+    fun onlinePlayers(): List<Pair<String, String>> =
+        online.split('\n').mapNotNull { line ->
+            val parts = line.split('|', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }
+
+    fun pendingInvites(): List<Pair<String, String>> =
+        invites.split('\n').mapNotNull { line ->
+            val parts = line.split('|', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank()) parts[0] to parts[1] else null
+        }
+
+    fun invite(name: String, target: String) {
+        partyGet("/hhfps/party?action=invite&name=" + URLEncoder.encode(name, "UTF-8") + "&target=" + URLEncoder.encode(target, "UTF-8"))
+    }
+
+    fun acceptInvite(name: String, from: String) {
+        partyGet("/hhfps/party?action=accept&name=" + URLEncoder.encode(name, "UTF-8") + "&from=" + URLEncoder.encode(from, "UTF-8"))
+    }
+
+    fun declineInvite(name: String, from: String) {
+        partyGet("/hhfps/party?action=decline&name=" + URLEncoder.encode(name, "UTF-8") + "&from=" + URLEncoder.encode(from, "UTF-8"))
+    }
+
     fun createParty(name: String) {
         partyGet("/hhfps/party?action=create&name=" + URLEncoder.encode(name, "UTF-8"))
     }
@@ -117,6 +150,8 @@ object MatchmakerClient {
                     val json = JsonParser.parseString(resp.body()).asJsonObject
                     partyCode = json.get("code")?.asString ?: ""
                     partySize = json.get("size")?.asInt ?: 0
+                    json.get("online")?.asString?.let { online = it }
+                    json.get("invites")?.asString?.let { invites = it }
                     val err = json.get("error")?.asString
                     if (!err.isNullOrBlank()) message = "组队失败：$err"
                     else if (partyCode.isNotBlank()) message = "队伍 $partyCode（$partySize 人）"
@@ -162,6 +197,8 @@ object MatchmakerClient {
             maps = json.get("maps")?.asString ?: ""
             partyCode = json.get("partyCode")?.asString ?: ""
             partySize = json.get("partySize")?.asInt ?: 0
+            online = json.get("online")?.asString ?: ""
+            invites = json.get("invites")?.asString ?: ""
             message = json.get("message")?.asString ?: ""
             LOGGER.info("matchmaker status: {} queue={} map={}", phase, queueSize, map)
         }.onFailure { LOGGER.warn("matchmaker bad response: {}", body.take(160)) }
