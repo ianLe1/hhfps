@@ -31,6 +31,7 @@ object MatchUi {
 
     fun handleMatchState(state: Int) {
         ClientState.inMatch = state == 1
+        if (state != 1) ClientState.clearMatchState()
         LOGGER.info("match state update: {}", state)
         if (state == 1) {
             val mc = Minecraft.getInstance()

@@ -92,6 +92,28 @@ object HhfpsPackets {
             },
         )
 
+        registrar.playToClient(
+            MatchHudPayload.TYPE,
+            MatchHudPayload.STREAM_CODEC,
+            object : IPayloadHandler<MatchHudPayload> {
+                override fun handle(payload: MatchHudPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork { com.hhfps.client.ClientState.matchHud = payload }
+                }
+            },
+        )
+
+        registrar.playToClient(
+            KillFeedPayload.TYPE,
+            KillFeedPayload.STREAM_CODEC,
+            object : IPayloadHandler<KillFeedPayload> {
+                override fun handle(payload: KillFeedPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork {
+                        com.hhfps.client.ClientState.pushKill(payload.killer, payload.victim)
+                    }
+                }
+            },
+        )
+
         registrar.playToServer(
             QueueActionPayload.TYPE,
             QueueActionPayload.STREAM_CODEC,
@@ -119,6 +141,74 @@ object HhfpsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, MatchStatePayload> =
                 StreamCodec.composite(ByteBufCodecs.VAR_INT, MatchStatePayload::state, ::MatchStatePayload)
+        }
+    }
+
+    /**
+     * S2C: authoritative scoreboard snapshot for the in-match HUD (~1/s plus every score change).
+     * All numbers are server-side truth; the client only renders them.
+     */
+    class MatchHudPayload(
+        val running: Boolean,
+        val timeLeftSeconds: Int,
+        val scoreLimit: Int,
+        val scores: IntArray,
+        val myTeam: Int,
+        val myKills: Int,
+        val myDeaths: Int,
+        val alivePlayers: Int,
+    ) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<MatchHudPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<MatchHudPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("match_hud"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, MatchHudPayload> = StreamCodec.of(
+                { buf: RegistryFriendlyByteBuf, p: MatchHudPayload ->
+                    buf.writeBoolean(p.running)
+                    buf.writeVarInt(p.timeLeftSeconds)
+                    buf.writeVarInt(p.scoreLimit)
+                    buf.writeByte(p.scores.size)
+                    p.scores.forEach { buf.writeVarInt(it) }
+                    buf.writeByte(p.myTeam + 2)
+                    buf.writeVarInt(p.myKills)
+                    buf.writeVarInt(p.myDeaths)
+                    buf.writeVarInt(p.alivePlayers)
+                },
+                { buf: RegistryFriendlyByteBuf ->
+                    val running = buf.readBoolean()
+                    val timeLeft = buf.readVarInt()
+                    val limit = buf.readVarInt()
+                    val n = buf.readByte().toInt()
+                    val scores = IntArray(n) { buf.readVarInt() }
+                    val myTeam = buf.readByte().toInt() - 2
+                    val kills = buf.readVarInt()
+                    val deaths = buf.readVarInt()
+                    val alive = buf.readVarInt()
+                    MatchHudPayload(running, timeLeft, limit, scores, myTeam, kills, deaths, alive)
+                },
+            )
+
+            /** Payload that tells the client to hide the HUD (match finished / left). */
+            fun idle(): MatchHudPayload = MatchHudPayload(false, 0, 0, IntArray(0), -1, 0, 0, 0)
+        }
+    }
+
+    /** S2C: one kill-feed line. */
+    class KillFeedPayload(val killer: String, val victim: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<KillFeedPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<KillFeedPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("kill_feed"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, KillFeedPayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.STRING_UTF8, KillFeedPayload::killer,
+                    ByteBufCodecs.STRING_UTF8, KillFeedPayload::victim,
+                    ::KillFeedPayload,
+                )
         }
     }
 

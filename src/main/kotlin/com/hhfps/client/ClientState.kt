@@ -19,4 +19,33 @@ object ClientState {
     /** True while the local player is inside a running match. */
     @Volatile
     var inMatch: Boolean = false
+
+    /** Short notice shown on the main menu after leaving / losing a server connection. */
+    @Volatile
+    var lastNotice: String? = null
+
+    /** Latest authoritative scoreboard snapshot (null = not in a match). */
+    @Volatile
+    var matchHud: com.hhfps.net.HhfpsPackets.MatchHudPayload? = null
+
+    /** Kill-feed entries: rendered newest-first and expired client side. */
+    data class KillLine(val killer: String, val victim: String, val atMillis: Long)
+
+    private val killFeed = java.util.concurrent.CopyOnWriteArrayList<KillLine>()
+
+    /** Keep the feed short: hundreds of deaths in one match must not grow memory. */
+    fun pushKill(killer: String, victim: String) {
+        killFeed.add(KillLine(killer, victim, System.currentTimeMillis()))
+        while (killFeed.size > 8) killFeed.removeAt(0)
+    }
+
+    fun killLines(nowMillis: Long, keepMillis: Long = 6_000L): List<KillLine> {
+        killFeed.removeIf { nowMillis - it.atMillis > keepMillis }
+        return killFeed.toList()
+    }
+
+    fun clearMatchState() {
+        matchHud = null
+        killFeed.clear()
+    }
 }

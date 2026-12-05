@@ -230,3 +230,18 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   绿框 + 参考方块，用像素对比确认尺寸/位置偏差。
 - 主菜单在地图池为空时**空闲也要轮询** matchmaker status（status 同时携带地图池），
   否则永远显示“连接匹配服务后加载…”。
+
+## 2026-12-05 主菜单/大厅收尾（HUD + 退出回主界面）
+
+- 只替换 `TitleScreen` 不够：vanilla 从服务器退出走 `DisconnectedScreen`，
+  其“返回”按钮会切到 `JoinMultiplayerScreen`（多人游戏列表）。现在 `ScreenEvent.Opening`
+  把 `TitleScreen` / `JoinMultiplayerScreen` / `DisconnectedScreen` 都换成 `HhfpsMainMenuScreen`，
+  并在主菜单状态行显示 `已离开对局服务器` 提示（开始匹配时清除）。
+- 对局 HUD 的 RNG 细节：`LayeredDraw.Layer` 里要自己判断 `mc.options.hideGui`（F1）。
+- 客户端断线/重连时必须清 HUD：`ClientPlayerNetworkEvent.LoggingOut/LoggingIn`
+  以及 `MatchStatePayload != 1` 都会调 `ClientState.clearMatchState()`。
+- **dev 调试开关（env，仅本地验证用）**：
+  - `HHFPS_CAPTURE=1`：主菜单/对局/断线后各自动截一张图（`screenshots/hhfps-*-capture`）；
+  - `HHFPS_DEBUG_OVERLAY=1`：主菜单画“期望模型包围盒”绿框 + 红色参考方块；
+  - `HHFPS_AUTOMATCH=1`：进主菜单 3s 自动入队（配合匹配服务可无人值守跑完 入队→连接→开局）；
+  - `HHFPS_FAKE_FEED=1`（服务端）：对局中每 5s 发一条假击杀信息，用于验证 kill feed 管线。

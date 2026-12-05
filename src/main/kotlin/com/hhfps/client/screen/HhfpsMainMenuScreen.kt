@@ -189,7 +189,8 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         }
         val sy = startRect.bottom() + 10
         g.fill(startRect.x + 2, sy, startRect.x + 10, sy + 8, dot)
-        val msg = MatchmakerClient.message.ifBlank { "服务器外匹配，成功后自动连接" }
+        val notice = com.hhfps.client.ClientState.lastNotice
+        val msg = notice ?: MatchmakerClient.message.ifBlank { "服务器外匹配，成功后自动连接" }
         UiKit.smallLabel(g, font, msg, startRect.x + 18, sy, UiKit.DIM)
     }
 
@@ -317,7 +318,10 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val name = Minecraft.getInstance().user.name
         when (MatchmakerClient.phase) {
             MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
-            MatchmakerClient.Phase.IDLE -> MatchmakerClient.join(name, "")
+            MatchmakerClient.Phase.IDLE -> {
+                com.hhfps.client.ClientState.lastNotice = null
+                MatchmakerClient.join(name, "")
+            }
         }
     }
 

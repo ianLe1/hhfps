@@ -32,6 +32,8 @@ class MatchInstance(
         private set
 
     private val playerTeams: MutableMap<UUID, MatchTeam> = mutableMapOf()
+    private val kills: MutableMap<UUID, Int> = mutableMapOf()
+    private val deaths: MutableMap<UUID, Int> = mutableMapOf()
     private var appliedPieces: List<MatchWorldPlacer.PlacedPiece> = emptyList()
 
     val allPlayers: List<UUID> get() = playerTeams.keys.toList()
@@ -78,6 +80,11 @@ class MatchInstance(
         when (state) {
             MatchState.LIVE -> {
                 elapsedTicks++
+                if (elapsedTicks % 20 == 0) sendHud()
+                // dev only: exercise the kill-feed pipeline without a second player
+                if (System.getenv("HHFPS_FAKE_FEED") == "1" && elapsedTicks % 100 == 0) {
+                    sendKillFeed("Bot-${(elapsedTicks / 100) % 3 + 1}", "Bot-${(elapsedTicks / 100 + 1) % 3 + 1}")
+                }
                 val scores = teams.map { it.score }.toIntArray()
                 if (rules.isOver(scores, elapsedTicks / 20)) {
                     state = MatchState.ENDING
@@ -120,12 +127,16 @@ class MatchInstance(
                 }
             }
         }
+        sendHudClear()
         state = MatchState.DEAD
     }
 
     fun onKill(killer: ServerPlayer?, victim: ServerPlayer) {
         val victimTeam = teamOf(victim) ?: return
         val killerTeam = killer?.let { teamOf(it) }
+        deaths[victim.uuid] = (deaths[victim.uuid] ?: 0) + 1
+        if (killer != null && killer.uuid != victim.uuid) kills[killer.uuid] = (kills[killer.uuid] ?: 0) + 1
+        if (killer != null) sendKillFeed(killer.gameProfile.name, victim.gameProfile.name)
         if (killer != null && killerTeam != null && killerTeam !== victimTeam) {
             killerTeam.score++
             broadcast(
@@ -136,6 +147,48 @@ class MatchInstance(
         } else {
             victimTeam.score = (victimTeam.score - 1).coerceAtLeast(0)
             broadcast(Component.literal("${victim.gameProfile.name} 阵亡"))
+        }
+        sendHud()
+    }
+
+    /** Authoritative scoreboard snapshot, one packet per participant (own-team highlight + own K/D). */
+    private fun sendHud() {
+        val server = level?.server ?: return
+        val scores = teams.map { it.score }.toIntArray()
+        val timeLeft = (rules.timeLimitSeconds - elapsedTicks / 20).coerceAtLeast(0)
+        val alive = allPlayers.count { uuid -> server.playerList.getPlayer(uuid)?.isAlive == true }
+        for (uuid in allPlayers) {
+            val p = server.playerList.getPlayer(uuid) ?: continue
+            val team = teamOf(uuid)
+            val payload = com.hhfps.net.HhfpsPackets.MatchHudPayload(
+                running = state == MatchState.LIVE || state == MatchState.ENDING,
+                timeLeftSeconds = timeLeft,
+                scoreLimit = rules.scoreLimitPerTeam,
+                scores = scores,
+                myTeam = team?.index ?: -1,
+                myKills = kills[uuid] ?: 0,
+                myDeaths = deaths[uuid] ?: 0,
+                alivePlayers = alive,
+            )
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p, payload)
+        }
+    }
+
+    private fun sendKillFeed(killer: String, victim: String) {
+        val server = level?.server ?: return
+        val payload = com.hhfps.net.HhfpsPackets.KillFeedPayload(killer, victim)
+        for (uuid in allPlayers) {
+            val p = server.playerList.getPlayer(uuid) ?: continue
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p, payload)
+        }
+    }
+
+    /** Tell every participant (and the given player) to drop the HUD. */
+    fun sendHudClear() {
+        val server = level?.server ?: return
+        for (uuid in allPlayers) {
+            val p = server.playerList.getPlayer(uuid) ?: continue
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p, com.hhfps.net.HhfpsPackets.MatchHudPayload.idle())
         }
     }
 
