@@ -50,6 +50,14 @@ object RangeService {
         HhfpsMod.LOGGER.info("range: {} entered", player.gameProfile.name)
     }
 
+    /** Re-hand the (changed) loadout without leaving the arena. */
+    fun reapply(player: ServerPlayer) {
+        player.inventory.clearContent()
+        LoadoutService.giveLoadout(player)
+        refill(player)
+        player.sendSystemMessage(Component.literal("配装已更新"))
+    }
+
     fun leave(player: ServerPlayer) {
         val overworld = player.server.overworld()
         val spawn = overworld.sharedSpawnPos

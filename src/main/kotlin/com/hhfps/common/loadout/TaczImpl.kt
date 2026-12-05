@@ -23,6 +23,18 @@ internal object TaczImpl {
         return com.tacz.guns.api.TimelessAPI.getCommonAttachmentIndex(rl).isPresent
     }
 
+    private val typeCache = HashMap<String, String?>()
+
+    /** TaCZ gun type ("rifle", "pistol", "rpg", ...); null when unknown. */
+    fun gunType(gunId: String): String? {
+        if (typeCache.containsKey(gunId)) return typeCache[gunId]
+        val rl = ResourceLocation.tryParse(gunId)
+        val idx = rl?.let { com.tacz.guns.api.TimelessAPI.getCommonGunIndex(it).orElse(null) }
+        val type = idx?.type?.lowercase()
+        typeCache[gunId] = type
+        return type
+    }
+
     fun gunAmmoId(gunId: String): String? {
         val rl = ResourceLocation.tryParse(gunId) ?: return null
         val idx = com.tacz.guns.api.TimelessAPI.getCommonGunIndex(rl).orElse(null) ?: return null

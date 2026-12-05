@@ -59,8 +59,12 @@
   `persistentData`（重启保留）、**对局开始按配装发枪发弹**（实测 8 件：hk416d/ak47/uzi＋弹匣×3），
   对局中途改配装立即补发、登录自动 sync。
 - ✅ `SetLoadoutPayload` / `LoadoutSyncPayload`（含枪列表快照）+ 客户端 `ClientState` 缓存。
-- ✅ 主菜单「配装 LOADOUT」页（`LoadoutPanel`）：4 槽点击选中、枪列表翻页、
-  保存/载入预设（`config/hhfps/loadouts.json`）、复制改枪码、粘贴导入、清空、状态提示。
+- ✅ **配装台（`LoadoutScreen`，独立全屏）**：左=4 槽位、中=按槽位过滤的枪械列表（主/长枪、
+  副/手枪近战、战术/重武器投掷物、特殊/11 件池）、右=改枪（配件即时生效）。
+  **点枪即装备、点配件即生效，没有保存按钮**；`LoadoutController` 客户端去抖 350ms 自动推送服务端，
+  离线写 `pending_loadout.txt`，登录后一次性推送并删除（避免旧文件反复覆盖服务器存档）。
+  槽位语义与过滤规则在 `core/GunSlots.kt`（含单测），服务端 `sanitize()` 按同一规则丢弃错槽武器。
+- ✅ 预设（`config/hhfps/loadouts.json`）、复制改枪码、粘贴导入、清空当前槽。
 - ✅ **改枪（配件编辑）**：配装页每把枪的「改枪」按钮 → 6 类配件（瞄准镜/枪口/枪托/握把/激光/扩容弹匣）
   用 `-` / `+` 循环切换（循环到“无”即卸下）；可选列表由服务端用
   `TimelessAPI.getAllCommonAttachmentIndex()` + `IGun.allowAttachment()` **按枪过滤**后下发

@@ -28,7 +28,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var tabAnimStart = 0L
     private var loggedPanel = false
     private var initialTabApplied = false
-    private val loadoutPanel = LoadoutPanel()
+    private var btnOpenLoadout = Rect(0, 0, 0, 0)
     private var btnPartyA = Rect(0, 0, 0, 0)
     private var btnPartyB = Rect(0, 0, 0, 0)
     private var btnRange = Rect(0, 0, 0, 0)
@@ -247,13 +247,41 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.smallLabel(g, font, "ENTER 快速匹配", r.x + 12, r.y + r.h - 16, 0x66101010)
     }
 
+    /** Compact summary tab; the real editing happens in the dedicated [LoadoutScreen]. */
     private fun drawLoadout(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val x = contentX
-        val top = contentTop - 62
+        val y = contentTop - 62
+        UiKit.bigText(g, font, "配装", x, y, 1.5f, UiKit.WHITE)
+        UiKit.smallLabel(g, font, "LOADOUT · 点开配装台改枪", x + 52, y + 12, UiKit.DIM)
+        UiKit.accentUnderline(g, x, y + 40, 96)
+
+        val loadout = com.hhfps.client.loadout.LoadoutController.loadout
+        var rowY = y + 54
         val right = if (opRect.w > 0) opRect.x - 16 else width - 40
-        val w = (right - x).coerceAtLeast(220)
-        val h = (height - top - (if (compact) 34 else 46)).coerceAtLeast(160)
-        loadoutPanel.render(g, x, top, w, h, mouseX, mouseY)
+        val rowW = (right - x).coerceAtLeast(200).coerceAtMost(430)
+        com.hhfps.core.Loadout.ALL_SLOTS.forEach { slot ->
+            g.fill(x, rowY, x + rowW, rowY + 30, 0x990C1016.toInt())
+            g.fill(x, rowY, x + 3, rowY + 30, UiKit.ORANGE)
+            g.drawString(font, com.hhfps.core.Loadout.slotDisplayName(slot), x + 10, rowY + 4, UiKit.DIM, false)
+            val spec = loadout.gunOf(slot)
+            val name = if (slot == com.hhfps.core.Loadout.SLOT_SPECIAL) {
+                loadout.special.ifBlank { "未选择" }.substringAfter(':')
+            } else {
+                spec?.let { com.hhfps.client.loadout.GunPresetStore.shortGunName(it.gunId) } ?: "未选择"
+            }
+            val extra = spec?.attachments?.size?.takeIf { it > 0 }?.let { " · $it 配件" } ?: ""
+            g.drawString(font, name + extra, x + 10, rowY + 16, if (spec == null && slot != com.hhfps.core.Loadout.SLOT_SPECIAL) 0xFF8C949E.toInt() else UiKit.WHITE, false)
+            rowY += 34
+        }
+        btnOpenLoadout = Rect(x, rowY + 6, rowW.coerceAtMost(260), 26)
+        val hovered = btnOpenLoadout.contains(mouseX, mouseY)
+        g.fill(btnOpenLoadout.x, btnOpenLoadout.y, btnOpenLoadout.right(), btnOpenLoadout.bottom(),
+            if (hovered) 0xFFFF8A2A.toInt() else UiKit.ORANGE)
+        g.drawCenteredString(font, "打开配装台 · GUNSMITH", btnOpenLoadout.x + btnOpenLoadout.w / 2, btnOpenLoadout.y + 9, UiKit.TEXT_DARK)
+        UiKit.smallLabel(g, font, "点枪即装备、点配件即生效，无需保存", x, btnOpenLoadout.bottom() + 8, UiKit.FAINT)
+        if (com.hhfps.client.ClientState.loadoutMessage.isNotBlank()) {
+            UiKit.smallLabel(g, font, com.hhfps.client.ClientState.loadoutMessage, x, btnOpenLoadout.bottom() + 22, UiKit.DIM)
+        }
     }
 
     private fun drawComingSoon(g: GuiGraphics) {
@@ -386,7 +414,11 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                     return true
                 }
             }
-            if (selectedTab == 1 && loadoutPanel.mouseClicked(x, y, button)) return true
+            if (selectedTab == 1 && btnOpenLoadout.contains(x, y)) {
+                UiKit.click()
+                Minecraft.getInstance().setScreen(LoadoutScreen(this))
+                return true
+            }
         }
         return false
     }

@@ -29,11 +29,16 @@ object LoadoutService {
         var droppedGuns = 0
         var droppedAttachments = 0
         val missingGuns = mutableListOf<String>()
-        fun clean(spec: GunSpec?): GunSpec? {
+        fun clean(spec: GunSpec?, slot: String): GunSpec? {
             if (spec == null) return null
             if (!TaczBridge.isGun(spec.gunId)) {
                 droppedGuns++
                 missingGuns += spec.gunId
+                return null
+            }
+            if (!com.hhfps.core.GunSlots.slotAccepts(slot, TaczBridge.gunType(spec.gunId))) {
+                droppedGuns++
+                missingGuns += "${spec.gunId}（不适合${Loadout.slotDisplayName(slot)}）"
                 return null
             }
             val kept = spec.attachments.filter { (_, id) ->
@@ -42,10 +47,16 @@ object LoadoutService {
             droppedAttachments += spec.attachments.size - kept.size
             return spec.copy(attachments = kept)
         }
+        var special = loadout.special
+        if (special.isNotBlank() && !com.hhfps.core.SpecialEquipment.isValid(special)) {
+            HhfpsMod.LOGGER.warn("dropping unknown special equipment id: {}", special)
+            special = ""
+        }
         val clean2 = loadout.copy(
-            primary = clean(loadout.primary),
-            secondary = clean(loadout.secondary),
-            tactical = clean(loadout.tactical),
+            special = special,
+            primary = clean(loadout.primary, Loadout.SLOT_PRIMARY),
+            secondary = clean(loadout.secondary, Loadout.SLOT_SECONDARY),
+            tactical = clean(loadout.tactical, Loadout.SLOT_TACTICAL),
         )
         return Sanitized(clean2, missingGuns, droppedAttachments)
     }
@@ -149,6 +160,9 @@ object LoadoutService {
                 HhfpsMod.LOGGER.info("loadout accepted for {} ({})", player.gameProfile.name, msg)
                 sync(player, ok = true, message = msg)
                 // mid-match change: hand the new kit out immediately
+                if (com.hhfps.common.range.RangeService.isInRange(player)) {
+                    com.hhfps.common.range.RangeService.reapply(player)
+                }
                 val instance = com.hhfps.common.match.MatchManager.instanceOf(player)
                 if (instance != null) {
                     player.inventory.clearContent()

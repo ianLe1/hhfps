@@ -1,0 +1,349 @@
+package com.hhfps.client.screen
+
+import com.hhfps.client.ClientState
+import com.hhfps.client.loadout.GunPresetStore
+import com.hhfps.client.loadout.LoadoutController
+import com.hhfps.core.AttachmentTypes
+import com.hhfps.core.Loadout
+import com.hhfps.core.LoadoutCodec
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.neoforged.neoforge.network.PacketDistributor
+
+/**
+ * Full-screen loadout designer ("配装台"): pick a slot on the left, click a gun in the middle to
+ * equip it immediately, and set attachments on the right. Nothing here needs a "save" button -
+ * every click applies at once (server pushes it, so a running match or the practice range updates).
+ */
+class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHFPS 配装台")) {
+
+    private data class R(val x: Int, val y: Int, val w: Int, val h: Int) {
+        fun contains(mx: Int, my: Int) = mx in x until (x + w) && my in y until (y + h)
+        fun right() = x + w
+        fun bottom() = y + h
+    }
+
+    private var slot: String = Loadout.SLOT_PRIMARY
+    private var gunScroll = 0
+    private var attPage = 0
+
+    private val slotRects = mutableListOf<Pair<String, R>>()
+    private val gunRects = mutableListOf<Pair<String, R>>()
+    private val attRects = mutableListOf<Triple<String, String, R>>()   // type, attId ("" = none)
+    private var btnBack = R(0, 0, 0, 0)
+    private var btnCopy = R(0, 0, 0, 0)
+    private var btnPaste = R(0, 0, 0, 0)
+    private var btnClear = R(0, 0, 0, 0)
+    private var btnUp = R(0, 0, 0, 0)
+    private var btnDown = R(0, 0, 0, 0)
+    private var statusText = ""
+    private var statusAt = 0L
+
+    private fun msg(text: String) {
+        statusText = text
+        statusAt = System.currentTimeMillis()
+    }
+
+    private fun guns(): List<String> = ClientState.knownGunIds()
+
+    private fun selectedGun(): String? = LoadoutController.loadout.gunOf(slot)?.gunId
+
+    private fun requestAttachments(gunId: String) {
+        if (ClientState.attachmentsFor(gunId) != null) return
+        val mc = Minecraft.getInstance()
+        if (mc.connection == null) return
+        PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.GunAttachQueryPayload(gunId))
+    }
+
+    override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        UiKit.background(g, width, height)
+        val font = font
+        val t = net.minecraft.Util.getMillis()
+
+        // top bar
+        g.fill(0, 0, width, 32, 0xE00A0D12.toInt())
+        g.fill(0, 32, width, 34, UiKit.ORANGE)
+        UiKit.bigText(g, font, "配装台", 16, 8, 1.2f, UiKit.WHITE)
+        UiKit.smallLabel(g, font, "LOADOUT & GUNSMITH · 点枪即装备 · 点配件即生效", 84, 13, UiKit.DIM)
+        btnBack = R(width - 96, 7, 80, 18)
+        fillButton(g, font, btnBack, "返回 ESC", mouseX, mouseY, UiKit.ORANGE)
+
+        val top = 44
+        val bottomBar = height - 30
+        val leftW = 150
+        val attW = (width * 0.30f).toInt().coerceIn(190, 300)
+        val midX = 16 + leftW + 12
+        val midW = (width - attW - midX - 16).coerceAtLeast(180)
+        val attX = width - attW - 12
+
+        // ---- slots ----
+        UiKit.smallLabel(g, font, "槽位 SLOTS", 16, top - 2, UiKit.DIM)
+        slotRects.clear()
+        Loadout.ALL_SLOTS.forEachIndexed { i, s ->
+            val r = R(16, top + 10 + i * 52, leftW, 46)
+            slotRects += s to r
+            val active = s == slot
+            g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x33FF7A1A else 0x990C1016.toInt())
+            g.fill(r.x, r.y, r.x + 3, r.bottom(), if (active) UiKit.ORANGE else 0xFF3A4048.toInt())
+            g.drawString(font, Loadout.slotDisplayName(s), r.x + 10, r.y + 7, if (active) UiKit.WHITE else 0xFFB9C0CA.toInt(), false)
+            val spec = LoadoutController.loadout.gunOf(s)
+            val name = if (s == Loadout.SLOT_SPECIAL) {
+                LoadoutController.loadout.special.ifBlank { "未选择" }.substringAfter(':')
+            } else {
+                spec?.let { GunPresetStore.shortGunName(it.gunId) } ?: "未选择"
+            }
+            g.drawString(font, name, r.x + 10, r.y + 22, if (active) UiKit.ORANGE else 0xFF8C949E.toInt(), false)
+            spec?.let { sp ->
+                if (sp.attachments.isNotEmpty()) {
+                    UiKit.smallLabel(g, font, "${sp.attachments.size} 个配件", r.x + 10, r.y + 33, UiKit.DIM)
+                }
+            }
+        }
+
+        // ---- gun list ----
+        val listTop = top + 10
+        val rows = 11
+        val specialSlot = slot == Loadout.SLOT_SPECIAL
+        val all: List<String> = if (specialSlot) {
+            com.hhfps.core.SpecialEquipment.POOL.map { it.id }
+        } else {
+            guns().filter { com.hhfps.core.GunSlots.slotAccepts(slot, com.hhfps.common.loadout.TaczBridge.gunType(it)) }
+        }
+        g.fill(midX, listTop - 8, midX + midW, listTop, 0x00000000)
+        UiKit.smallLabel(
+            g, font,
+            if (specialSlot) "特殊装备 POOL · ${all.size} 件（第 1/2 批）"
+            else "${com.hhfps.core.GunSlots.describe(slot)} · ${all.size} 把",
+            midX, top - 2, UiKit.DIM,
+        )
+        gunRects.clear()
+        val start = gunScroll.coerceIn(0, (all.size - rows).coerceAtLeast(0))
+        val visible = all.drop(start).take(rows)
+        if (visible.isEmpty() && !specialSlot) {
+            UiKit.smallLabel(g, font, "这个槽位没有可用枪械（检查 TACZ 枪包）", midX, listTop + 8, UiKit.FAINT)
+        }
+        visible.forEachIndexed { i, gunId ->
+            val r = R(midX, listTop + i * 20, midW - 18, 19)
+            gunRects += gunId to r
+            val equippedHere = selectedGun() == gunId
+            val equippedElsewhere = !specialSlot && Loadout.GUN_SLOTS.any { it != slot && LoadoutController.loadout.gunOf(it)?.gunId == gunId }
+            val hovered = r.contains(mouseX, mouseY)
+            g.fill(r.x, r.y, r.right(), r.bottom(), if (equippedHere) 0x44FF7A1A else if (hovered) 0x22FFFFFF else 0x770C1016)
+            if (equippedHere) g.fill(r.x, r.y, r.x + 3, r.bottom(), UiKit.ORANGE)
+            if (specialSlot) {
+                val item = com.hhfps.core.SpecialEquipment.byId(gunId)
+                g.drawString(font, item?.displayName ?: gunId, r.x + 10, r.y + 2,
+                    if (equippedHere) UiKit.WHITE else 0xFFDDE2EA.toInt(), false)
+                UiKit.smallLabel(g, font, item?.description ?: "", r.x + 10, r.y + 11, UiKit.FAINT)
+                UiKit.smallLabel(g, font, "第 ${item?.batch ?: "-"} 批", r.right() - 44, r.y + 6, UiKit.DIM)
+            } else {
+                g.drawString(font, GunPresetStore.shortGunName(gunId), r.x + 10, r.y + 5,
+                    if (equippedHere) UiKit.WHITE else 0xFFDDE2EA.toInt(), false)
+            }
+            if (equippedElsewhere) UiKit.smallLabel(g, font, "已装在其它槽", r.right() - 74, r.y + 6, UiKit.FAINT)
+        }
+        btnUp = R(midX + midW - 14, listTop + 4, 15, 40)
+        btnDown = R(midX + midW - 14, listTop + 52, 15, 40)
+        fillButton(g, font, btnUp, "▲", mouseX, mouseY, 0xFF3A4048.toInt(), small = true)
+        fillButton(g, font, btnDown, "▼", mouseX, mouseY, 0xFF3A4048.toInt(), small = true)
+        UiKit.smallLabel(g, font, "${start + 1}-${start + visible.size} / ${all.size}", midX, bottomBar - 16, UiKit.FAINT)
+
+        // ---- gunsmith (attachments) ----
+        val gunId = selectedGun()
+        g.fill(attX, top - 8, attX + attW, bottomBar - 34, 0x990C1016.toInt())
+        g.fill(attX, top - 8, attX + attW, top - 6, UiKit.ORANGE)
+        UiKit.smallLabel(g, font, "改枪 GUNSMITH", attX + 10, top + 2, UiKit.ORANGE)
+        attRects.clear()
+        if (specialSlot) {
+            val item = com.hhfps.core.SpecialEquipment.byId(LoadoutController.loadout.special)
+            UiKit.smallLabel(g, font, "特殊装备详情", attX + 10, top + 2, UiKit.ORANGE)
+            if (item == null) {
+                UiKit.smallLabel(g, font, "在中间选择一件特殊装备", attX + 10, top + 24, UiKit.FAINT)
+            } else {
+                g.drawString(font, item.displayName, attX + 10, top + 20, UiKit.WHITE, false)
+                UiKit.smallLabel(g, font, "批次：第 ${item.batch} 批", attX + 10, top + 36, UiKit.DIM)
+                UiKit.smallLabel(g, font, item.description, attX + 10, top + 50, 0xFFC8CED8.toInt())
+                UiKit.smallLabel(g, font, "id: ${item.id}", attX + 10, top + 66, UiKit.FAINT)
+            }
+        } else if (gunId == null) {
+            UiKit.smallLabel(g, font, "先在左侧选槽位，中间点一把枪", attX + 10, top + 24, UiKit.FAINT)
+        } else {
+            requestAttachments(gunId)
+            g.drawString(font, GunPresetStore.shortGunName(gunId), attX + 10, top + 18, UiKit.WHITE, false)
+            val allowed = ClientState.attachmentsFor(gunId)
+            val spec = LoadoutController.loadout.gunOf(slot)
+            if (allowed == null) {
+                UiKit.smallLabel(g, font, "配件表载入中…（需连接服务器）", attX + 10, top + 38, UiKit.FAINT)
+            } else {
+                val perRow = 3
+                var y = top + 34
+                AttachmentTypes.NAMES.forEachIndexed { ti, type ->
+                    val options = allowed.filter { it.second == type }.map { it.first }
+                    val cur = spec?.attachments?.get(type)
+                    val label = when (type) {
+                        "scope" -> "瞄准镜"
+                        "muzzle" -> "枪口"
+                        "stock" -> "枪托"
+                        "grip" -> "握把"
+                        "laser" -> "激光"
+                        "extended_mag" -> "扩容弹匣"
+                        else -> type
+                    }
+                    UiKit.smallLabel(g, font, "$label（${options.size}）", attX + 10, y, UiKit.DIM)
+                    val curLabel = cur?.let { GunPresetStore.shortGunName(it) } ?: "无"
+                    g.drawString(font, curLabel.take(22), attX + 96, y, if (cur == null) 0xFF8C949E.toInt() else UiKit.ORANGE, false)
+                    y += 11
+                    if (options.isEmpty()) {
+                        UiKit.smallLabel(g, font, "这把枪没有此类配件", attX + 16, y, UiKit.FAINT)
+                        y += 12
+                        return@forEachIndexed
+                    }
+                    // "无" + paged options
+                    val entries = listOf("" to "无") + options.map { it to GunPresetStore.shortGunName(it) }
+                    val pages = entries.chunked(perRow)
+                    val page = pages.getOrNull(attPage % pages.size) ?: pages.first()
+                    page.forEachIndexed { i, (id, name) ->
+                        val r = R(attX + 10 + i * (attW - 24) / perRow, y, (attW - 28) / perRow, 16)
+                        attRects += Triple(type, id, r)
+                        val active = (cur ?: "") == id
+                        val hovered = r.contains(mouseX, mouseY)
+                        g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x55FF7A1A else if (hovered) 0x33FFFFFF else 0x22000000)
+                        if (active) g.fill(r.x, r.y, r.x + 2, r.bottom(), UiKit.ORANGE)
+                        g.drawCenteredString(font, name.take(12), r.x + r.w / 2, r.y + 4, 0xFFE8EAED.toInt())
+                    }
+                    if (pages.size > 1) {
+                        UiKit.smallLabel(g, font, "${attPage % pages.size + 1}/${pages.size}", attX + attW - 34, y + 4, UiKit.FAINT)
+                    }
+                    y += 20
+                }
+            }
+        }
+
+        // ---- bottom bar ----
+        g.fill(0, bottomBar - 4, width, height, 0xE00A0D12.toInt())
+        btnCopy = R(16, bottomBar + 2, 110, 20)
+        btnPaste = R(134, bottomBar + 2, 110, 20)
+        btnClear = R(252, bottomBar + 2, 110, 20)
+        fillButton(g, font, btnCopy, "复制改枪码", mouseX, mouseY, 0xFF3A4048.toInt())
+        fillButton(g, font, btnPaste, "粘贴导入", mouseX, mouseY, 0xFF3A4048.toInt())
+        fillButton(g, font, btnClear, "清空当前槽", mouseX, mouseY, 0xFF5A3040.toInt())
+        val hint = "所有操作立即生效 · 对局/靶场马上换枪"
+        val now = System.currentTimeMillis()
+        if (statusText.isNotBlank() && now - statusAt < 2500) {
+            g.drawString(font, statusText, width - 16 - font.width(statusText), bottomBar + 8, UiKit.ORANGE, false)
+        } else {
+            g.drawString(font, hint, width - 16 - font.width(hint), bottomBar + 8, UiKit.FAINT, false)
+        }
+        super.render(g, mouseX, mouseY, partialTick)
+    }
+
+    private fun fillButton(
+        g: GuiGraphics,
+        font: net.minecraft.client.gui.Font,
+        r: R,
+        label: String,
+        mx: Int,
+        my: Int,
+        color: Int,
+        small: Boolean = false,
+    ) {
+        val hovered = r.contains(mx, my)
+        g.fill(r.x, r.y, r.right(), r.bottom(), if (hovered) color or 0x33FFFFFF else color)
+        g.fill(r.x, r.y, r.right(), r.y + 1, 0x44FFFFFF)
+        g.drawCenteredString(font, label, r.x + r.w / 2, r.y + (r.h - 8) / 2, 0xFFE8EAED.toInt())
+    }
+
+    override fun renderBackground(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) = Unit
+
+    // ---- interaction ----
+
+    override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        val mx = mouseX.toInt()
+        val my = mouseY.toInt()
+        if (button == 0) {
+            if (btnBack.contains(mx, my)) {
+                Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+                return true
+            }
+            if (btnCopy.contains(mx, my)) {
+                val code = LoadoutController.codeOrNull()
+                if (code != null) {
+                    Minecraft.getInstance().keyboardHandler.setClipboard(code)
+                    msg("改枪码已复制")
+                } else msg("编码失败")
+                return true
+            }
+            if (btnPaste.contains(mx, my)) {
+                val clip = Minecraft.getInstance().keyboardHandler.getClipboard().trim()
+                when (val r = LoadoutCodec.decode(clip)) {
+                    is LoadoutCodec.DecodeResult.Ok -> {
+                        LoadoutController.replaceAll(r.loadout)
+                        msg("已导入改枪码")
+                    }
+                    is LoadoutCodec.DecodeResult.Err -> msg("无效改枪码：${r.reason}")
+                }
+                return true
+            }
+            if (btnClear.contains(mx, my)) {
+                LoadoutController.clearSlot(slot)
+                msg("已清空 ${Loadout.slotDisplayName(slot)}")
+                return true
+            }
+            if (btnUp.contains(mx, my)) {
+                gunScroll = (gunScroll - 1).coerceAtLeast(0)
+                return true
+            }
+            if (btnDown.contains(mx, my)) {
+                gunScroll += 1
+                return true
+            }
+            slotRects.firstOrNull { it.second.contains(mx, my) }?.let {
+                slot = it.first
+                UiKit.click()
+                return true
+            }
+            attRects.firstOrNull { it.third.contains(mx, my) }?.let { (type, id, _) ->
+                val current = LoadoutController.loadout.gunOf(slot)?.attachments?.get(type) ?: ""
+                if (current == id) attPage++
+                LoadoutController.setAttachment(slot, type, id.ifBlank { null })
+                msg(if (id.isBlank()) "已卸下" else "已装 ${GunPresetStore.shortGunName(id)}")
+                return true
+            }
+            gunRects.firstOrNull { it.second.contains(mx, my) }?.let { (gunId, _) ->
+                UiKit.click()
+                if (slot == Loadout.SLOT_SPECIAL) {
+                    LoadoutController.setSpecial(gunId)
+                    msg("特殊装备：${com.hhfps.core.SpecialEquipment.displayNameOf(gunId)}")
+                } else {
+                    LoadoutController.equip(slot, gunId)
+                    msg("已装备 ${GunPresetStore.shortGunName(gunId)}（立即生效）")
+                }
+                return true
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button)
+    }
+
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+        if (scrollY < 0) {
+            gunScroll += 1
+        } else if (scrollY > 0) {
+            gunScroll = (gunScroll - 1).coerceAtLeast(0)
+        }
+        return true
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (keyCode == 256) {   // ESC
+            Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun onClose() {
+        Minecraft.getInstance().setScreen(parent ?: HhfpsMainMenuScreen())
+    }
+}

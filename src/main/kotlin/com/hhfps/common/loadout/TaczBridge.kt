@@ -34,6 +34,9 @@ object TaczBridge {
     fun topUpVirtualAmmo(stack: ItemStack, amount: Int): Boolean =
         available && runCatching { TaczImpl.topUpVirtualAmmo(stack, amount) }.getOrDefault(false)
 
+    /** TaCZ gun type used for slot filtering (rifle / pistol / rpg / ...). */
+    fun gunType(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunType(gunId) }.getOrNull()
+
     fun gunAmmoId(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunAmmoId(gunId) }.getOrNull()
 
     fun buildGun(spec: GunSpec): ItemStack? = if (!available) null else runCatching { TaczImpl.buildGun(spec) }.getOrNull()

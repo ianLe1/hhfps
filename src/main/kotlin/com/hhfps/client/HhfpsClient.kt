@@ -23,11 +23,19 @@ object HhfpsClient {
     private var matchCaptured = false
     private var autoLoadoutSent = false
     private var rangeRequested = false
+    private var loadoutScreenOpened = false
+    private var autoLoadoutPendingAt = -1
+    private var autoLoadoutSpec: String? = null
     private var hubCaptureTicks = 0
     private var hubCaptured = false
 
     private fun onClientTick() {
         clientTick++
+        com.hhfps.client.loadout.LoadoutController.tick()
+        if (autoLoadoutPendingAt > 0 && clientTick >= autoLoadoutPendingAt) {
+            autoLoadoutPendingAt = -1
+            autoLoadoutSpec?.let { sendAutoLoadout(it) }
+        }
         if (clientTick == 20 && com.hhfps.client.ClientState.knownGuns.isBlank()) {
             // offline start: fall back to the cached gun index so the LOADOUT tab is usable
             val cached = com.hhfps.client.loadout.GunListCache.load()
@@ -38,6 +46,10 @@ object HhfpsClient {
         }
         val mc = Minecraft.getInstance()
         val screen = mc.screen
+        if (screen is com.hhfps.client.screen.LoadoutScreen) {
+            if (System.getenv("HHFPS_CAPTURE") == "1" && !menuCaptured) captureMenu(mc)
+            return
+        }
         if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {
             val name = mc.user.name
             // keep polling while the menu is open: the status response also feeds the map pool
@@ -64,6 +76,10 @@ object HhfpsClient {
                     com.hhfps.HhfpsMod.LOGGER.info("auto-match: queueing as {}", name)
                     MatchmakerClient.join(name, "")
                 }
+            }
+            if (System.getenv("HHFPS_LOADOUT_SCREEN") == "1" && !loadoutScreenOpened) {
+                loadoutScreenOpened = true
+                mc.setScreen(com.hhfps.client.screen.LoadoutScreen(screen))
             }
             if (System.getenv("HHFPS_CAPTURE") == "1" && !menuCaptured) captureMenu(mc)
             if (System.getenv("HHFPS_CAPTURE") == "1" && !hubCaptured && com.hhfps.client.ClientState.lastNotice != null) captureHub(mc)
@@ -138,7 +154,10 @@ object HhfpsClient {
     /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
     fun syncPendingLoadout(serverCode: String) {
         val pending = com.hhfps.client.loadout.PendingLoadout.load()
-        if (pending.isBlank() || pending == serverCode) return
+        if (pending.isBlank()) return
+        // always consume the file: a stale offline edit must never overwrite the server copy twice in a row
+        com.hhfps.client.loadout.PendingLoadout.clear()
+        if (pending == serverCode) return
         com.hhfps.HhfpsMod.LOGGER.info("pushing locally edited loadout after login")
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(pending))
     }
@@ -149,7 +168,13 @@ object HhfpsClient {
         if (spec.isNullOrBlank()) return
         if (com.hhfps.client.ClientState.knownGunIds().isEmpty()) return
         autoLoadoutSent = true
-        sendAutoLoadout(spec)
+        val delay = System.getenv("HHFPS_AUTOLOADOUT_DELAY_SECONDS")?.toIntOrNull() ?: 0
+        if (delay > 0) {
+            autoLoadoutPendingAt = clientTick + delay * 20
+            autoLoadoutSpec = spec
+        } else {
+            sendAutoLoadout(spec)
+        }
     }
 
     /** Dev helper: build a loadout from `gun,gun,gun` (+ optional attachments) and send it. */
