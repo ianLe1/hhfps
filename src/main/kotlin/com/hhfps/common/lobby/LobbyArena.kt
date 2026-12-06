@@ -29,9 +29,9 @@ object LobbyArena {
     }
 
     fun build(level: ServerLevel) {
-        val deck = Blocks.POLISHED_BLACKSTONE.defaultBlockState()
-        val edge = Blocks.BLACKSTONE.defaultBlockState()
-        val wall = Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState()
+        val deck = Blocks.SMOOTH_STONE.defaultBlockState()
+        val edge = Blocks.POLISHED_BLACKSTONE.defaultBlockState()
+        val wall = Blocks.STONE_BRICKS.defaultBlockState()
         val accent = Blocks.ORANGE_CONCRETE.defaultBlockState()
         val lamp = Blocks.GLOWSTONE.defaultBlockState()
         val quartz = Blocks.QUARTZ_PILLAR.defaultBlockState()
@@ -102,6 +102,11 @@ object LobbyArena {
         for (x in intArrayOf(-16, -8, 0, 8, 16)) {
             for (y in 7..8) set(x, y, -4, Blocks.CHAIN.defaultBlockState())
             set(x, 6, -4, lamp)
+        }
+        // extra lighting over the catwalk so the operator is clearly lit
+        for (x in intArrayOf(-5, 0, 5)) {
+            set(x, 7, 14, lamp)
+            set(x, 7, 8, lamp)
         }
 
         // ---- distant skyline: quartz towers behind the wall, for depth ----

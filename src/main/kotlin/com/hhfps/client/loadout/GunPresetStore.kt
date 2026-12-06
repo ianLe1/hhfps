@@ -114,6 +114,33 @@ object GunPresetStore {
         ensureGunLoaded()
         val key = name.trim().ifBlank { "枪码${gunCodes.size + 1}" }.take(24)
         gunCodes[key] = code
+        persistGunCodes()
+        return key
+    }
+
+    /** Ordered snapshot of every saved gun code. */
+    fun allGunCodes(): Map<String, String> {
+        ensureGunLoaded()
+        return LinkedHashMap(gunCodes)
+    }
+
+    fun removeGunCode(name: String): Boolean {
+        ensureGunLoaded()
+        val removed = gunCodes.remove(name) != null
+        if (removed) persistGunCodes()
+        return removed
+    }
+
+    fun renameGunCode(oldName: String, newName: String): String? {
+        ensureGunLoaded()
+        val code = gunCodes.remove(oldName) ?: return null
+        val key = newName.trim().ifBlank { oldName }.take(24)
+        gunCodes[key] = code
+        persistGunCodes()
+        return key
+    }
+
+    private fun persistGunCodes() {
         runCatching {
             val root = JsonObject()
             gunCodes.forEach { (k, v) -> root.addProperty(k, v) }
@@ -121,7 +148,6 @@ object GunPresetStore {
             f.parentFile?.mkdirs()
             f.writeText(gson.toJson(root), Charsets.UTF_8)
         }
-        return key
     }
 
     /** Short display name for a gun id ("tacz:hk416d" -> "hk416d", "tacz:bf1_ak47" -> "bf1 ak47"). */

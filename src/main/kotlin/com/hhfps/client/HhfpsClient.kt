@@ -343,6 +343,20 @@ object HhfpsClient {
             }
         }
 
+        // Typing in the HHFPS save/rename dialog inside TaCZ's refit screen
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ScreenEvent.KeyPressed.Pre> { event ->
+            val s = event.screen
+            if (s != null && s.javaClass.name == "com.tacz.guns.client.gui.GunRefitScreen") {
+                if (com.hhfps.client.refit.RefitOverlay.keyPressed(event.keyCode)) event.isCanceled = true
+            }
+        }
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ScreenEvent.CharacterTyped.Pre> { event ->
+            val s = event.screen
+            if (s != null && s.javaClass.name == "com.tacz.guns.client.gui.GunRefitScreen") {
+                if (com.hhfps.client.refit.RefitOverlay.charTyped(event.codePoint)) event.isCanceled = true
+            }
+        }
+
         // When TaCZ's refit screen closes in virtual mode, persist what was configured there.
         NeoForge.EVENT_BUS.addListener<ScreenEvent.Closing> { event ->
             val name = event.screen?.javaClass?.name

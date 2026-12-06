@@ -206,6 +206,8 @@ object LoadoutService {
                 }
                 HhfpsMod.LOGGER.info("loadout accepted for {} ({})", player.gameProfile.name, msg)
                 sync(player, ok = true, message = msg)
+                // lobby background: the standing character should hold the newly selected weapon
+                com.hhfps.common.lobby.LobbyService.equipShowcaseWeapon(player)
                 // mid-match change: hand the new kit out immediately
                 if (com.hhfps.common.range.RangeService.isInRange(player)) {
                     com.hhfps.common.range.RangeService.reapply(player)
