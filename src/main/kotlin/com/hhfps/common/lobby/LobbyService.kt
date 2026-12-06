@@ -105,31 +105,39 @@ object LobbyService {
         }
     }
 
+    /** Signature of what the operator is currently holding, so we do not rebuild it every push. */
+    private val equipped = HashMap<java.util.UUID, String>()
+
     /**
-     * Hands the operator the weapon of the current loadout so the lobby character actually holds it
-     * (primary in hand, secondary and tactical in the next slots).
+     * Hands the operator the weapon of the current loadout (primary in hand) so the lobby character
+     * actually holds it. Re-equips only when the weapon or its attachments changed: rebuilding the
+     * item every loadout push made the model flicker and look laggy.
      */
     fun equipShowcaseWeapon(player: ServerPlayer) {
         if (!isLobbyLevel(player.level())) return
         runCatching {
             val stored = com.hhfps.common.loadout.LoadoutStore.get(player)
-            // fall back to a default rifle so the lobby character is never empty handed
-            val loadout = if (stored.primary == null) {
-                com.hhfps.core.Loadout(primary = com.hhfps.core.GunSpec(DEFAULT_SHOWCASE_GUN, emptyMap()))
-            } else {
-                stored
+            val spec = stored.primary ?: com.hhfps.core.GunSpec(DEFAULT_SHOWCASE_GUN, emptyMap())
+            val signature = spec.gunId + "|" + spec.attachments.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+            if (equipped[player.uuid] == signature) return
+            val built = com.hhfps.common.loadout.LoadoutItems.build(spec, virtualAmmo = false, virtualAmmoAmount = 0)
+            if (built == null) {
+                HhfpsMod.LOGGER.warn("lobby: cannot build showcase gun {}", spec.gunId)
+                return
             }
-            com.hhfps.common.loadout.LoadoutService.giveLoadout(player, loadout)
+            player.inventory.setItem(0, built)
             player.inventory.selected = 0
+            equipped[player.uuid] = signature
+            val readBack = com.hhfps.common.loadout.TaczBridge.specOf(built)
             HhfpsMod.LOGGER.info(
-                "lobby: operator holds {} (loadout primary={})",
-                player.mainHandItem.item.description.string,
-                loadout.primary?.gunId ?: "-",
+                "lobby: operator holds {} with {} attachments ({})",
+                spec.gunId, readBack?.attachments?.size ?: -1, readBack?.attachments ?: emptyMap<String, String>(),
             )
         }.onFailure { HhfpsMod.LOGGER.warn("lobby: showcase weapon failed: {}", it.toString()) }
     }
 
     fun onLogout(player: ServerPlayer) {
         player.isInvulnerable = false
+        equipped.remove(player.uuid)
     }
 }

@@ -1,6 +1,7 @@
 package com.hhfps.client.loadout
 
 import com.hhfps.client.ClientState
+import com.hhfps.client.loadout.GunPresetStore
 import com.hhfps.core.GunSpec
 import com.hhfps.core.Loadout
 import com.hhfps.core.LoadoutCodec
@@ -40,7 +41,12 @@ object LoadoutController {
     fun equip(slot: String, gunId: String) {
         if (slot !in Loadout.GUN_SLOTS) return
         val prev = current.gunOf(slot)
-        current = current.withGun(slot, GunSpec(gunId, if (prev?.gunId == gunId) prev.attachments else emptyMap()))
+        // same gun -> keep what is on the slot; new gun -> restore what it was last configured with
+        val attachments = when {
+            prev?.gunId == gunId -> prev.attachments
+            else -> GunPresetStore.attachmentsOf(gunId)
+        }
+        current = current.withGun(slot, GunSpec(gunId, attachments))
         markEdited()
     }
 

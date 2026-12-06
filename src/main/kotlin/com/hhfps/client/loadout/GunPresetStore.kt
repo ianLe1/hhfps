@@ -173,6 +173,52 @@ object GunPresetStore {
         return key
     }
 
+    // ---- last configured attachments per gun (so switching guns keeps them) ----
+    private val gunAttachments = LinkedHashMap<String, LinkedHashMap<String, String>>()
+    private var attLoaded = false
+
+    private fun attFile(): File = File(Minecraft.getInstance().gameDirectory, "config/hhfps/gun_attachments.json")
+
+    private fun ensureAttLoaded() {
+        if (attLoaded) return
+        attLoaded = true
+        runCatching {
+            val f = attFile()
+            if (!f.isFile) return@runCatching
+            JsonParser.parseString(f.readText(Charsets.UTF_8)).asJsonObject.entrySet().forEach { (gunId, value) ->
+                val bucket = gunAttachments.getOrPut(gunId) { LinkedHashMap() }
+                value.asJsonObject.entrySet().forEach { (type, id) -> bucket[type] = id.asString }
+            }
+        }
+    }
+
+    private fun persistAttachments() {
+        runCatching {
+            val root = JsonObject()
+            gunAttachments.forEach { (gunId, map) ->
+                val obj = JsonObject()
+                map.forEach { (t, id) -> obj.addProperty(t, id) }
+                root.add(gunId, obj)
+            }
+            val f = attFile()
+            f.parentFile?.mkdirs()
+            f.writeText(gson.toJson(root), Charsets.UTF_8)
+        }
+    }
+
+    /** Attachments this gun had when it was last configured. */
+    fun attachmentsOf(gunId: String): Map<String, String> {
+        ensureAttLoaded()
+        return LinkedHashMap(gunAttachments[gunId] ?: LinkedHashMap())
+    }
+
+    fun saveAttachments(gunId: String, attachments: Map<String, String>) {
+        ensureAttLoaded()
+        if (attachments.isEmpty()) gunAttachments.remove(gunId)
+        else gunAttachments[gunId] = LinkedHashMap(attachments)
+        persistAttachments()
+    }
+
     /** Short display name for a gun id ("tacz:hk416d" -> "hk416d", "tacz:bf1_ak47" -> "bf1 ak47"). */
     fun shortGunName(gunId: String): String =
         gunId.substringAfter(':').replace('_', ' ').uppercase()

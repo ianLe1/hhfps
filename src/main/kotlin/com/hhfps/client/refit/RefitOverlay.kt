@@ -335,6 +335,8 @@ object RefitOverlay {
         val safe = attachments.filter { (_, id) ->
             runCatching { com.hhfps.common.loadout.TaczBridge.isAttachment(id) }.getOrDefault(false)
         }
+        // remember the configuration for this gun itself, so re-selecting it restores it
+        com.hhfps.client.refit.RefitSession.currentGunId()?.let { GunPresetStore.saveAttachments(it, safe) }
         val before = LoadoutController.loadout.gunOf(slotKey)?.attachments ?: emptyMap()
         safe.forEach { (type, id) -> if (before[type] != id) LoadoutController.setAttachment(slotKey, type, id) }
         before.keys.filter { it !in safe.keys }.forEach { LoadoutController.setAttachment(slotKey, it, null) }
