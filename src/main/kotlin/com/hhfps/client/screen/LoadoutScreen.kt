@@ -38,6 +38,8 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
     private var btnClear = R(0, 0, 0, 0)
     private var btnSaveCode = R(0, 0, 0, 0)
     private var presetRects = mutableListOf<Pair<String, R>>()
+    private var btnRefit = R(0, 0, 0, 0)
+    private var btnEnterRange = R(0, 0, 0, 0)
     private var btnUp = R(0, 0, 0, 0)
     private var btnDown = R(0, 0, 0, 0)
     private var statusText = ""
@@ -194,75 +196,57 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         g.fill(attX, top - 8, attX + attW, top - 6, UiKit.ORANGE)
         UiKit.smallLabel(
             g, font,
-            if (slot == Loadout.SLOT_SPECIAL) "特殊装备 SPECIAL" else "改装 ATTACHMENTS",
+            if (slot == Loadout.SLOT_SPECIAL) "特殊装备 SPECIAL" else "改装 GUNSMITH",
             attX + 10, top + 2, UiKit.ORANGE,
         )
         attRects.clear()
-        if (specialSlot) {
+
+        if (slot == Loadout.SLOT_SPECIAL) {
             val item = com.hhfps.core.SpecialEquipment.byId(LoadoutController.loadout.special)
-            UiKit.smallLabel(g, font, "装备说明", attX + 10, top + 16, UiKit.DIM)
             if (item == null) {
-                UiKit.smallLabel(g, font, "在中间列表里选一件特殊装备", attX + 10, top + 32, UiKit.FAINT)
+                UiKit.smallLabel(g, font, "在中间列表里选一件特殊装备", attX + 10, top + 24, UiKit.FAINT)
             } else {
-                g.drawString(font, item.displayName, attX + 10, top + 30, UiKit.WHITE, false)
-                UiKit.smallLabel(g, font, "批次：第 ${item.batch} 批", attX + 10, top + 44, UiKit.DIM)
-                UiKit.smallLabel(g, font, item.description, attX + 10, top + 58, 0xFFC8CED8.toInt())
-                UiKit.smallLabel(g, font, "id: ${item.id}", attX + 10, top + 74, UiKit.FAINT)
+                g.drawString(font, item.displayName, attX + 10, top + 24, UiKit.WHITE, false)
+                UiKit.smallLabel(g, font, "批次：第 ${item.batch} 批", attX + 10, top + 40, UiKit.DIM)
+                wrapText(g, font, item.description, attX + 10, top + 56, attW - 20, 0xFFC8CED8.toInt())
+                UiKit.smallLabel(g, font, "id: ${item.id}", attX + 10, top + 104, UiKit.FAINT)
             }
         } else if (gunId == null) {
             UiKit.smallLabel(g, font, "先在左侧选槽位，中间点一把枪", attX + 10, top + 24, UiKit.FAINT)
         } else {
-            g.drawString(font, GunPresetStore.shortGunName(gunId), attX + 10, top + 18, UiKit.WHITE, false)
-            UiKit.smallLabel(g, font, "在靶场/对局里按 G 打开 TACZ 原版改枪台", attX + 10, top + 30, 0xFFFFD24C.toInt())
-            UiKit.smallLabel(g, font, "改完自动同步到配装（无需保存）", attX + 10, top + 42, UiKit.DIM)
-            attachmentOptions(gunId)
-            val allowed = attachmentOptions(gunId)
+            g.drawString(font, GunPresetStore.shortGunName(gunId), attX + 10, top + 20, UiKit.WHITE, false)
+            // current attachments (read-only summary; editing happens in TaCZ's own screen)
             val spec = LoadoutController.loadout.gunOf(slot)
-            if (allowed == null) {
-                UiKit.smallLabel(g, font, "配件表载入中…（需连接服务器）", attX + 10, top + 38, UiKit.FAINT)
-            } else {
-                val perRow = 3
-                var y = top + 34
-                AttachmentTypes.NAMES.forEachIndexed { ti, type ->
-                    val options = allowed.filter { it.second == type }.map { it.first }
-                    val cur = spec?.attachments?.get(type)
-                    val label = when (type) {
-                        "scope" -> "瞄准镜"
-                        "muzzle" -> "枪口"
-                        "stock" -> "枪托"
-                        "grip" -> "握把"
-                        "laser" -> "激光"
-                        "extended_mag" -> "扩容弹匣"
-                        else -> type
-                    }
-                    UiKit.smallLabel(g, font, "$label（${options.size}）", attX + 10, y, UiKit.DIM)
-                    val curLabel = cur?.let { GunPresetStore.shortGunName(it) } ?: "无"
-                    g.drawString(font, curLabel.take(22), attX + 96, y, if (cur == null) 0xFF8C949E.toInt() else UiKit.ORANGE, false)
-                    y += 11
-                    if (options.isEmpty()) {
-                        UiKit.smallLabel(g, font, "这把枪没有此类配件", attX + 16, y, UiKit.FAINT)
-                        y += 12
-                        return@forEachIndexed
-                    }
-                    // "无" + paged options
-                    val entries = listOf("" to "无") + options.map { it to GunPresetStore.shortGunName(it) }
-                    val pages = entries.chunked(perRow)
-                    val page = pages.getOrNull(attPage % pages.size) ?: pages.first()
-                    page.forEachIndexed { i, (id, name) ->
-                        val r = R(attX + 10 + i * (attW - 24) / perRow, y, (attW - 28) / perRow, 16)
-                        attRects += Triple(type, id, r)
-                        val active = (cur ?: "") == id
-                        val hovered = r.contains(mouseX, mouseY)
-                        g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x55FF7A1A else if (hovered) 0x33FFFFFF else 0x22000000)
-                        if (active) g.fill(r.x, r.y, r.x + 2, r.bottom(), UiKit.ORANGE)
-                        g.drawCenteredString(font, name.take(12), r.x + r.w / 2, r.y + 4, 0xFFE8EAED.toInt())
-                    }
-                    if (pages.size > 1) {
-                        UiKit.smallLabel(g, font, "${attPage % pages.size + 1}/${pages.size}", attX + attW - 34, y + 4, UiKit.FAINT)
-                    }
-                    y += 20
+            var y = top + 36
+            for (type in com.hhfps.core.AttachmentTypes.NAMES) {
+                val label = when (type) {
+                    "scope" -> "瞄准镜"
+                    "muzzle" -> "枪口"
+                    "stock" -> "枪托"
+                    "grip" -> "握把"
+                    "laser" -> "激光"
+                    "extended_mag" -> "扩容弹匣"
+                    else -> type
                 }
+                val att = spec?.attachments?.get(type)
+                UiKit.smallLabel(g, font, label, attX + 10, y, UiKit.DIM)
+                g.drawString(
+                    font, att?.let { GunPresetStore.shortGunName(it) } ?: "无", attX + 82, y,
+                    if (att == null) 0xFF7A828C.toInt() else UiKit.ORANGE, false,
+                )
+                y += 12
             }
+            btnRefit = R(attX + 10, y + 6, attW - 20, 24)
+            fillButton(
+                g, font, btnRefit,
+                if (Minecraft.getInstance().level != null) "打开 TACZ 原版改枪台" else "进入靶场后可改枪",
+                mouseX, mouseY,
+                if (Minecraft.getInstance().level != null) UiKit.ORANGE else 0xFF3A4048.toInt(),
+            )
+            UiKit.smallLabel(g, font, "靶场/对局里也可以直接按 G 打开", attX + 10, y + 34, UiKit.FAINT)
+            UiKit.smallLabel(g, font, "改完自动同步回配装，无需保存", attX + 10, y + 46, UiKit.FAINT)
+            btnEnterRange = R(attX + 10, y + 60, attW - 20, 20)
+            fillButton(g, font, btnEnterRange, "进入本地靶场", mouseX, mouseY, 0xFF2E7BE0.toInt())
         }
 
         // ---- bottom bar ----
@@ -292,6 +276,21 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             g.drawString(font, hint, width - 16 - font.width(hint), bottomBar + 8, UiKit.FAINT, false)
         }
         super.render(g, mouseX, mouseY, partialTick)
+    }
+
+    /** Naive CJK-aware word wrap for the special-equipment description. */
+    private fun wrapText(g: GuiGraphics, font: net.minecraft.client.gui.Font, text: String, x: Int, y: Int, width: Int, color: Int) {
+        var line = StringBuilder()
+        var yy = y
+        for (ch in text) {
+            if (font.width(line.toString() + ch) > width) {
+                g.drawString(font, line.toString(), x, yy, color, false)
+                line = StringBuilder()
+                yy += 10
+            }
+            line.append(ch)
+        }
+        if (line.isNotEmpty()) g.drawString(font, line.toString(), x, yy, color, false)
     }
 
     private fun fillButton(
@@ -356,6 +355,27 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                         }
                     }
                 }
+                return true
+            }
+            if (btnRefit.contains(mx, my)) {
+                val mc = Minecraft.getInstance()
+                if (mc.level != null && mc.player != null) {
+                    val ok = com.hhfps.client.input.TaczRefitBridge.open(mc.player!!)
+                    if (!ok) msg("请先手持一把 TACZ 枪械")
+                } else {
+                    msg("请先进入本地靶场（点下面按钮）")
+                }
+                return true
+            }
+            if (btnEnterRange.contains(mx, my)) {
+                com.hhfps.client.ClientState.pendingRangeEntry = true
+                val addr = com.hhfps.config.HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
+                val data = net.minecraft.client.multiplayer.ServerData(
+                    "HHFPS-Range", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
+                )
+                val parsed = net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr)
+                net.minecraft.client.gui.screens.ConnectScreen.startConnecting(this, Minecraft.getInstance(), parsed, data, false, null)
+                msg("正在连接本地服务器并进入靶场…")
                 return true
             }
             if (btnSaveCode.contains(mx, my)) {
