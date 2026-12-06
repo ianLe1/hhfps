@@ -1,5 +1,5 @@
 {
-  "type": "hhfps:match",
+  "type": "hhfps:lobby",
   "generator": {
     "type": "minecraft:flat",
     "settings": {

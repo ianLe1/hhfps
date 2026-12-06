@@ -54,10 +54,10 @@ object UiKit {
     private fun liveWorldScrim(g: GuiGraphics, w: Int, h: Int) {
         val steps = 18
         for (i in 0 until steps) {
-            val a = (0x7A * (1f - i / steps.toFloat())).toInt().coerceIn(0, 0xFF)
+            val a = (0x55 * (1f - i / steps.toFloat())).toInt().coerceIn(0, 0xFF)
             g.fill(0, h * i / steps, w, h * (i + 1) / steps + 1, argb(a, 0x0A, 0x0D, 0x12))
         }
-        g.fill(0, 0, w, h, 0x1E0A0D12)
+        g.fill(0, 0, w, h, 0x140A0D12)
     }
 
     /** Fallback backdrop when the texture is unavailable: gradient, horizon glow, grid, accents. */

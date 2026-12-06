@@ -323,3 +323,18 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   `default_attachments.txt`（2876 条枪-配件对，展开 `#tag` 后才完整）。
 - **FPS 快捷栏**：`WeaponBarLayer` 在右下角竖排 4 槽（主/副/战术/特殊），
   通过 `RenderGuiLayerEvent.Pre` 取消 `minecraft:hotbar` 层来替换原版快捷栏（仅对局/靶场生效）。
+
+## 主界面 = 本地大厅世界（2026-12）
+
+- 主菜单现在运行在本地单人世界 `hhfps_lobby` 里（每次进主菜单删掉重建，场景绝对干净）：
+  `LevelSettings("HHFPS LOBBY", CREATIVE, PEACEFUL, allowCommands)` + 固定种子 20260101。
+- `LobbyService` 在登录时把关：`doMobSpawning=false`、`doDaylightCycle=false`、`RANDOMTICKING=0`、
+  无天气、难度和平、玩家 `invulnerable`（每秒复查一次），并且大厅/靶场维度禁止破坏与放置方块。
+- 场景由 `LobbyArena` 生成一次（黑色石甲板、橙色跑道线、石英塔、吊灯、看台栏杆），
+  玩家站在看台中央，菜单打开时自动切第三人称，退出菜单/进靶场时恢复玩家自己的视角。
+- 靶场（`RangeArena`）支持 `originX` 偏移：在本地大厅世界里建在 X=512，`/hhfps range` 只是同维度传送；
+  专用维度 `hhfps:range` 仍然保留（服务器侧靶场用）。
+- 大厅世界建不出来的兜底：`LobbyWorld` 有 watchdog（约 30 秒无进展就放弃并回到 2D 主菜单），
+  `HHFPS_LOBBY=0` 可直接关闭整套 3D 背景。
+- 改枪只剩一条路径：TaCZ 的 `GunRefitScreen`。候选配件通过 `LocalPlayer#getInventory` mixin 注入
+  （`RefitSession` 的候选背包），改完点击会重新打开改枪台以刷新 UI；退出时回到配装台而不是主菜单。

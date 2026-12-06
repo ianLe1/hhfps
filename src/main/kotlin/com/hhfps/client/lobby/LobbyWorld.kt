@@ -74,7 +74,16 @@ object LobbyWorld {
         val inRangeArea = mc.player?.let {
             kotlin.math.abs(it.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
         } ?: false
-        if (mc.screen == null && !inRangeArea) mc.setScreen(HhfpsMainMenuScreen())
+        if (inRangeArea) {
+            // the player is practising in the range end of the same world: get the menu out of the way
+            if (mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen) {
+                HhfpsMod.LOGGER.info("lobby: range area reached, closing the menu overlay")
+                mc.setScreen(null)
+            }
+            restoreCamera(mc)
+            return
+        }
+        if (mc.screen == null) mc.setScreen(HhfpsMainMenuScreen())
         // ...and the player is shown standing in the map: the avatar sits in the middle of the view
         val menuOpen = mc.screen is HhfpsMainMenuScreen ||
             mc.screen is com.hhfps.client.screen.LoadoutScreen ||
