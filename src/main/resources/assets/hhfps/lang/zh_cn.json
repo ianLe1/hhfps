@@ -1,7 +1,8 @@
 {
-    "attribute.hhfps.exo_battery": "外骨骼电量",
-    "attribute.hhfps.mag_deflect": "磁偏转概率",
-    "modmenu.nameTranslation.hhfps": "HHFPS 核心",
-    "key.categories.hhfps": "HHFPS",
-    "key.hhfps.match_menu": "打开匹配菜单"
+  "attribute.hhfps.exo_battery": "外骨骼电量",
+  "attribute.hhfps.mag_deflect": "磁偏转概率",
+  "modmenu.nameTranslation.hhfps": "HHFPS 核心",
+  "key.categories.hhfps": "HHFPS",
+  "key.hhfps.match_menu": "打开匹配菜单",
+  "key.hhfps.gun_refit": "打开改枪台（TACZ）"
 }

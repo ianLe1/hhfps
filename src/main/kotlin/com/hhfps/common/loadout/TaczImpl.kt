@@ -117,6 +117,29 @@ internal object TaczImpl {
         return true
     }
 
+    /** Read a gun stack back into a [GunSpec] (gun id + installed attachments). */
+    fun specOf(stack: ItemStack): com.hhfps.core.GunSpec? {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return null
+        val gunId = gun.getGunId(stack)?.toString() ?: return null
+        val atts = LinkedHashMap<String, String>()
+        for ((name, type) in ATTACHMENT_TYPES) {
+            val id = runCatching { gun.getAttachmentId(stack, type) }.getOrNull() ?: continue
+            val s = id.toString()
+            if (s.isBlank() || s == "minecraft:empty" || s.endsWith(":empty")) continue
+            atts[name] = s
+        }
+        return com.hhfps.core.GunSpec(gunId, atts)
+    }
+
+    val ATTACHMENT_TYPES: List<Pair<String, com.tacz.guns.api.item.attachment.AttachmentType>> = listOf(
+        "scope" to com.tacz.guns.api.item.attachment.AttachmentType.SCOPE,
+        "muzzle" to com.tacz.guns.api.item.attachment.AttachmentType.MUZZLE,
+        "stock" to com.tacz.guns.api.item.attachment.AttachmentType.STOCK,
+        "grip" to com.tacz.guns.api.item.attachment.AttachmentType.GRIP,
+        "laser" to com.tacz.guns.api.item.attachment.AttachmentType.LASER,
+        "extended_mag" to com.tacz.guns.api.item.attachment.AttachmentType.EXTENDED_MAG,
+    )
+
     fun buildAmmo(ammoId: String, count: Int): ItemStack? {
         val rl = ResourceLocation.tryParse(ammoId) ?: return null
         return com.tacz.guns.api.item.builder.AmmoItemBuilder.create()

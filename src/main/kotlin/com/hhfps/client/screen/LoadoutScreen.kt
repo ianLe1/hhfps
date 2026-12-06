@@ -194,7 +194,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         g.fill(attX, top - 8, attX + attW, top - 6, UiKit.ORANGE)
         UiKit.smallLabel(
             g, font,
-            if (slot == Loadout.SLOT_SPECIAL) "特殊装备 SPECIAL" else "改枪 GUNSMITH",
+            if (slot == Loadout.SLOT_SPECIAL) "特殊装备 SPECIAL" else "改装 ATTACHMENTS",
             attX + 10, top + 2, UiKit.ORANGE,
         )
         attRects.clear()
@@ -212,8 +212,10 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         } else if (gunId == null) {
             UiKit.smallLabel(g, font, "先在左侧选槽位，中间点一把枪", attX + 10, top + 24, UiKit.FAINT)
         } else {
-            attachmentOptions(gunId)
             g.drawString(font, GunPresetStore.shortGunName(gunId), attX + 10, top + 18, UiKit.WHITE, false)
+            UiKit.smallLabel(g, font, "在靶场/对局里按 G 打开 TACZ 原版改枪台", attX + 10, top + 30, 0xFFFFD24C.toInt())
+            UiKit.smallLabel(g, font, "改完自动同步到配装（无需保存）", attX + 10, top + 42, UiKit.DIM)
+            attachmentOptions(gunId)
             val allowed = attachmentOptions(gunId)
             val spec = LoadoutController.loadout.gunOf(slot)
             if (allowed == null) {

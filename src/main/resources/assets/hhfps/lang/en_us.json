@@ -1,7 +1,8 @@
 {
-    "attribute.hhfps.exo_battery": "Exoskeleton Charge",
-    "attribute.hhfps.mag_deflect": "Mag Deflection",
-    "modmenu.nameTranslation.hhfps": "HHFPS Core",
-    "key.categories.hhfps": "HHFPS",
-    "key.hhfps.match_menu": "Open Match Menu"
+  "attribute.hhfps.exo_battery": "Exoskeleton Charge",
+  "attribute.hhfps.mag_deflect": "Mag Deflection",
+  "modmenu.nameTranslation.hhfps": "HHFPS Core",
+  "key.categories.hhfps": "HHFPS",
+  "key.hhfps.match_menu": "Open Match Menu",
+  "key.hhfps.gun_refit": "Open TaCZ gun refit"
 }

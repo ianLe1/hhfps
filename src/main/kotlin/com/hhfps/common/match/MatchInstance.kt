@@ -108,6 +108,7 @@ class MatchInstance(
                         for (uuid in allPlayers) {
                             server.playerList.getPlayer(uuid)?.let {
                                 com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it)
+                                com.hhfps.common.loadout.LoadoutService.syncFromInventory(it)
                                 com.hhfps.common.equipment.SpecialEquipmentService.tick(it, elapsedTicks)
                             }
                         }

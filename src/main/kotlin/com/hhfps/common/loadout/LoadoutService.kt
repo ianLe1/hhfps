@@ -143,6 +143,34 @@ object LoadoutService {
         return touched
     }
 
+    /**
+     * Persist what the player actually holds (hotbar slots 0-2 + special NBT). This makes edits done in
+     * TaCZ's own refit screen authoritative, without us re-implementing the attachment UI.
+     * Returns true when something changed.
+     */
+    fun syncFromInventory(player: ServerPlayer): Boolean {
+        val inv = player.inventory
+        fun specAt(index: Int): GunSpec? = TaczBridge.specOf(inv.getItem(index))
+        var loadout = Loadout(
+            primary = specAt(0),
+            secondary = specAt(1),
+            tactical = specAt(2),
+            special = player.persistentData.getString("hhfps_special_equip").orEmpty().ifBlank { "" },
+        )
+        val sanitized = sanitize(loadout).loadout
+        if (sanitized == LoadoutStore.get(player)) return false
+        LoadoutStore.set(player, sanitized)
+        HhfpsMod.LOGGER.info(
+            "loadout synced from inventory for {}: primary={} secondary={} tactical={}",
+            player.gameProfile.name,
+            sanitized.primary?.let { it.gunId + "/" + it.attachments.size },
+            sanitized.secondary?.let { it.gunId + "/" + it.attachments.size },
+            sanitized.tactical?.let { it.gunId + "/" + it.attachments.size },
+        )
+        sync(player, ok = true, message = "已同步游戏内改枪结果")
+        return true
+    }
+
     /** Handle a client-supplied code: validate, store, answer with the canonical state. */
     fun handleSetCode(player: ServerPlayer, code: String) {
         if (code.isBlank()) {
