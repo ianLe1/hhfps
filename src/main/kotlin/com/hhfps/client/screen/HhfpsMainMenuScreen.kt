@@ -140,7 +140,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 val hovered = r.contains(mouseX, mouseY)
                 if (hovered) hoverNav = i
                 val active = i == selectedTab
-                g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x55FF7A1A else if (hovered) 0x33FFFFFF else 0x770C1016)
+                g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x55FF7A1A else if (hovered) 0x33FFFFFF else 0xE00C1016.toInt())
                 if (active) g.fill(r.x, r.y, r.right(), r.y + 2, UiKit.ORANGE)
                 g.drawCenteredString(font, shortLabels[i], r.x + r.w / 2, r.y + 5, if (active) UiKit.WHITE else UiKit.DIM)
             }
@@ -178,14 +178,14 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         }
 
         val mr = modeRect
-        g.fill(mr.x, mr.y, mr.right(), mr.bottom(), 0x8C0C1016.toInt())
+        g.fill(mr.x, mr.y, mr.right(), mr.bottom(), 0xEC0C1016.toInt())
         g.fill(mr.x, mr.y, mr.right(), mr.y + 3, 0x44FFFFFF)
         UiKit.smallLabel(g, font, "模式 MODE", mr.x + 12, mr.y + 8, UiKit.DIM)
         g.drawString(font, "团队死斗", mr.x + 12, mr.y + 24, UiKit.WHITE, false)
         if (!compact) UiKit.smallLabel(g, font, "TEAM DEATHMATCH · 5 队", mr.x + 12, mr.y + 46, UiKit.DIM)
 
         val rr = mapRect
-        g.fill(rr.x, rr.y, rr.right(), rr.bottom(), 0x8C0C1016.toInt())
+        g.fill(rr.x, rr.y, rr.right(), rr.bottom(), 0xEC0C1016.toInt())
         g.fill(rr.x, rr.y, rr.right(), rr.y + 3, 0x44FFFFFF)
         UiKit.smallLabel(g, font, "地图池 MAP POOL", rr.x + 12, rr.y + 8, UiKit.DIM)
         val pool = MatchmakerClient.mapEntries()
@@ -313,7 +313,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val right = (x + 470).coerceAtMost(width - 28)
         val rowW = (right - x).coerceAtLeast(200).coerceAtMost(430)
         com.hhfps.core.Loadout.ALL_SLOTS.forEach { slot ->
-            g.fill(x, rowY, x + rowW, rowY + 30, 0x990C1016.toInt())
+            g.fill(x, rowY, x + rowW, rowY + 30, 0xEC0C1016.toInt())
             g.fill(x, rowY, x + 3, rowY + 30, UiKit.ORANGE)
             g.drawString(font, com.hhfps.core.Loadout.slotDisplayName(slot), x + 10, rowY + 4, UiKit.DIM, false)
             val spec = loadout.gunOf(slot)
@@ -348,7 +348,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val right = (x + 500).coerceAtMost(width - 28)
         val rowW = (right - x).coerceAtLeast(220).coerceAtMost(460)
         val headerY = y + 52
-        g.fill(x, headerY, x + rowW, headerY + 16, 0x990C1016.toInt())
+        g.fill(x, headerY, x + rowW, headerY + 16, 0xEC0C1016.toInt())
         g.drawString(font, "#", x + 6, headerY + 4, UiKit.DIM, false)
         g.drawString(font, "玩家", x + 22, headerY + 4, UiKit.DIM, false)
         g.drawString(font, "点数", x + 150, headerY + 4, UiKit.DIM, false)

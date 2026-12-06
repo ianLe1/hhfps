@@ -18,10 +18,10 @@ object UiKit {
     val ORANGE = 0xFFFF7A1A.toInt()
     val ORANGE_SOFT = 0xFFFFB066.toInt()
     val WHITE = 0xFFFFFFFF.toInt()
-    val DIM = 0xFF9AA3AE.toInt()
-    val FAINT = 0x66A0A8B4.toInt()
+    val DIM = 0xFFC2C9D2.toInt()
+    val FAINT = 0xB4AEB6C2.toInt()
     val DARK = 0xFF0A0D12.toInt()
-    val PANEL = 0xB00C1016.toInt()
+    val PANEL = 0xEE0C1016.toInt()
     val TEXT_DARK = 0xFF101010.toInt()
 
     fun background(g: GuiGraphics, width: Int, height: Int) {
@@ -54,10 +54,10 @@ object UiKit {
     private fun liveWorldScrim(g: GuiGraphics, w: Int, h: Int) {
         val steps = 18
         for (i in 0 until steps) {
-            val a = (0x55 * (1f - i / steps.toFloat())).toInt().coerceIn(0, 0xFF)
+            val a = (0x86 * (1f - i / steps.toFloat())).toInt().coerceIn(0, 0xFF)
             g.fill(0, h * i / steps, w, h * (i + 1) / steps + 1, argb(a, 0x0A, 0x0D, 0x12))
         }
-        g.fill(0, 0, w, h, 0x140A0D12)
+        g.fill(0, 0, w, h, 0x3C0A0D12)
     }
 
     /** Fallback backdrop when the texture is unavailable: gradient, horizon glow, grid, accents. */

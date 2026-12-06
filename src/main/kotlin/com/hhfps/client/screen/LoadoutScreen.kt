@@ -110,7 +110,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             val r = R(16, top + 10 + i * 52, leftW, 46)
             slotRects += s to r
             val active = s == slot
-            g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x33FF7A1A else 0x990C1016.toInt())
+            g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x33FF7A1A else 0xEC0C1016.toInt())
             g.fill(r.x, r.y, r.x + 3, r.bottom(), if (active) UiKit.ORANGE else 0xFF3A4048.toInt())
             g.drawString(font, Loadout.slotDisplayName(s), r.x + 10, r.y + 7, if (active) UiKit.WHITE else 0xFFB9C0CA.toInt(), false)
             val spec = LoadoutController.loadout.gunOf(s)
@@ -170,7 +170,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             val equippedHere = selectedGun() == gunId
             val equippedElsewhere = !specialSlot && Loadout.GUN_SLOTS.any { it != slot && LoadoutController.loadout.gunOf(it)?.gunId == gunId }
             val hovered = r.contains(mouseX, mouseY)
-            g.fill(r.x, r.y, r.right(), r.bottom(), if (equippedHere) 0x44FF7A1A else if (hovered) 0x22FFFFFF else 0x770C1016)
+            g.fill(r.x, r.y, r.right(), r.bottom(), if (equippedHere) 0x44FF7A1A else if (hovered) 0x22FFFFFF else 0xE00C1016.toInt())
             if (equippedHere) g.fill(r.x, r.y, r.x + 3, r.bottom(), UiKit.ORANGE)
             val display = entries.getOrNull(start + i)?.second ?: gunId
             if (specialSlot) {
@@ -193,7 +193,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
 
         // ---- gunsmith (attachments) ----
         val gunId = selectedGun()
-        g.fill(attX, top - 8, attX + attW, bottomBar - 34, 0x990C1016.toInt())
+        g.fill(attX, top - 8, attX + attW, bottomBar - 34, 0xEC0C1016.toInt())
         g.fill(attX, top - 8, attX + attW, top - 6, UiKit.ORANGE)
         UiKit.smallLabel(
             g, font,
