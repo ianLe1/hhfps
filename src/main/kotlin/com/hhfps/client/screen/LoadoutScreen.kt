@@ -359,7 +359,8 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
     /** Return to the screen we came from, logging what we actually land on (blank-screen debugging). */
     private fun back() {
         val mc = Minecraft.getInstance()
-        val target = parent ?: HhfpsMainMenuScreen()
+        // always build a fresh menu: reusing the old instance could land on a removed/blank screen
+        val target = HhfpsMainMenuScreen()
         com.hhfps.HhfpsMod.LOGGER.info(
             "loadout screen: back -> {} (parent={})",
             target.javaClass.simpleName, parent?.javaClass?.simpleName,
