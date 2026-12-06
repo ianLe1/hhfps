@@ -146,18 +146,23 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             }
             return
         }
+        // opaque navigation column: the labels must stay readable over the live scene
+        val panelX = 8
+        val panelW = 252
+        g.fill(panelX, topBar, panelX + panelW, height, 0xEE090C11.toInt())
+        g.fill(panelX + panelW, topBar, panelX + panelW + 1, height, 0x66FFFFFF)
         for (i in labels.indices) {
             val r = navRect(i)
             val hovered = r.contains(mouseX, mouseY)
             if (hovered) hoverNav = i
             val active = i == selectedTab
             if (active) {
-                g.fill(r.x, r.y, r.right(), r.bottom(), 0x26FFFFFF)
+                g.fill(r.x, r.y, r.right(), r.bottom(), 0x33FF7A1A)
             } else if (hovered) {
-                g.fill(r.x, r.y, r.right(), r.bottom(), 0x14FFFFFF)
+                g.fill(r.x, r.y, r.right(), r.bottom(), 0x22FFFFFF)
             }
-            g.drawString(font, labels[i], r.x + 16, r.y + 9, if (active) UiKit.WHITE else UiKit.FAINT, false)
-            g.drawString(font, subs[i], r.x + 16, r.y + 26, if (active) UiKit.DIM else 0x44A0A8B4, false)
+            g.drawString(font, labels[i], r.x + 16, r.y + 9, if (active) UiKit.WHITE else 0xFFDDE3EC.toInt(), false)
+            g.drawString(font, subs[i], r.x + 16, r.y + 26, if (active) 0xFFB9C2CD.toInt() else 0xFF8B94A0.toInt(), false)
         }
         val at = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
         val fromY = navRect(tabAnimFrom).y.toFloat()
