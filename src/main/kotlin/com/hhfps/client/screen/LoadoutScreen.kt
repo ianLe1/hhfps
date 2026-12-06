@@ -243,8 +243,7 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                 g, font, btnRefit,
                 when {
                     inMatch -> "对局中禁止改枪"
-                    inWorld -> "打开 TACZ 原版改枪台"
-                    else -> "进入靶场后可改枪"
+                    else -> "打开 TACZ 原版改枪台"
                 },
                 mouseX, mouseY,
                 if (inMatch) 0xFF5A3040.toInt() else if (inWorld) UiKit.ORANGE else 0xFF3A4048.toInt(),
@@ -369,12 +368,18 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                     msg("对局中禁止改枪／换配装")
                     return true
                 }
-                if (mc.level != null && mc.player != null) {
-                    val ok = com.hhfps.client.input.TaczRefitBridge.open(mc.player!!)
-                    if (!ok) msg("请先手持一把 TACZ 枪械")
-                } else {
-                    msg("请先进入本地靶场（点下面按钮）")
+                val spec = LoadoutController.loadout.gunOf(slot)
+                if (spec == null) {
+                    msg("这个槽位还没有枪")
+                    return true
                 }
+                val opened = if (mc.level != null && mc.player != null) {
+                    com.hhfps.client.input.TaczRefitBridge.open(mc.player!!)
+                } else {
+                    // main menu: feed TaCZ's own screen a virtual gun (no player/connection needed)
+                    com.hhfps.client.refit.VirtualRefit.open(slot, spec.gunId, spec.attachments)
+                }
+                if (!opened) msg("无法打开改枪台（缺 TaCZ 或枪械数据）")
                 return true
             }
             if (btnEnterRange.contains(mx, my)) {

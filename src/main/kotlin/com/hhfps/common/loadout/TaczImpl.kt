@@ -23,6 +23,22 @@ internal object TaczImpl {
         return out.sortedBy { it.first }
     }
 
+    /**
+     * Build a gun stack *without* consulting the common gun index (which a client only gets after
+     * joining a server). Used by the offline virtual refit screen; invalid ids simply produce an
+     * unusable stack rather than throwing.
+     */
+    fun buildGunLoose(spec: GunSpec): ItemStack? {
+        val rl = ResourceLocation.tryParse(spec.gunId) ?: return null
+        val builder = com.tacz.guns.api.item.builder.GunItemBuilder.create().setId(rl)
+        for ((type, attId) in spec.attachments) {
+            val typeEnum = attachmentType(type) ?: continue
+            val arl = ResourceLocation.tryParse(attId) ?: continue
+            runCatching { builder.putAttachment(typeEnum, arl) }
+        }
+        return runCatching { builder.build() }.getOrNull()
+    }
+
     fun gunIds(): List<String> =
         com.tacz.guns.api.TimelessAPI.getAllCommonGunIndex().map { it.key.toString() }.sorted()
 

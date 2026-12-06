@@ -43,6 +43,10 @@ object TaczBridge {
 
     fun gunAmmoId(gunId: String): String? = if (!available) null else runCatching { TaczImpl.gunAmmoId(gunId) }.getOrNull()
 
+    /** Index-free build (offline main-menu refit). */
+    fun buildGunLoose(spec: GunSpec): ItemStack? =
+        if (!available) null else runCatching { TaczImpl.buildGunLoose(spec) }.getOrNull()
+
     fun buildGun(spec: GunSpec): ItemStack? = if (!available) null else runCatching { TaczImpl.buildGun(spec) }.getOrNull()
 
     /** Read gun id + attachments back out of an item stack (for syncing TaCZ-UI edits). */

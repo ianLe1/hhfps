@@ -25,6 +25,7 @@ object HhfpsClient {
     private var rangeRequested = false
     private var loadoutScreenOpened = false
     private var refitOpened = false
+    private var refitProbeDone = false
     private var loadoutOpenTicks = 0
     private var loadoutAutoClosed = false
     private var autoLoadoutPendingAt = -1
@@ -89,6 +90,18 @@ object HhfpsClient {
                     com.hhfps.HhfpsMod.LOGGER.info("auto-match: queueing as {}", name)
                     MatchmakerClient.join(name, "")
                 }
+            }
+            // probe: can TaCZ's GunRefitScreen even run without a player/connection?
+            if (System.getenv("HHFPS_REFIT_PROBE") == "1" && !refitProbeDone) {
+                refitProbeDone = true
+                runCatching {
+                    com.hhfps.client.input.TaczRefitBridge.openRaw()
+                }.onSuccess { ok ->
+                    com.hhfps.HhfpsMod.LOGGER.info("refit probe: opened={} screen={}", ok, mc.screen?.javaClass?.simpleName)
+                }.onFailure { t ->
+                    com.hhfps.HhfpsMod.LOGGER.warn("refit probe failed: {}: {}", t.javaClass.simpleName, t.message)
+                }
+                mc.setScreen(screen)   // restore the menu right away (probe only)
             }
             if (System.getenv("HHFPS_LOADOUT_SCREEN") == "1" && !loadoutScreenOpened) {
                 loadoutScreenOpened = true
@@ -212,6 +225,21 @@ object HhfpsClient {
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(code))
     }
 
+    private var virtualRefitProbeDone = false
+
+    /** Dev helper: HHFPS_VIRTUAL_REFIT=1 opens TaCZ's refit screen for the primary gun in the menu. */
+    private fun openVirtualRefitIfRequested() {
+        if (virtualRefitProbeDone || System.getenv("HHFPS_VIRTUAL_REFIT") != "1") return
+        val mc = Minecraft.getInstance()
+        if (mc.screen !is com.hhfps.client.screen.HhfpsMainMenuScreen) return
+        val spec = com.hhfps.client.loadout.LoadoutController.loadout.gunOf("primary")
+        val gunId = spec?.gunId ?: "tacz:hk416d"
+        val atts = spec?.attachments ?: emptyMap()
+        virtualRefitProbeDone = true
+        val ok = com.hhfps.client.refit.VirtualRefit.open("primary", gunId, atts)
+        com.hhfps.HhfpsMod.LOGGER.info("dev: virtual refit opened={}", ok)
+    }
+
     fun register(modEventBus: IEventBus) {
         modEventBus.addListener<RegisterKeyMappingsEvent> { event -> MatchMenuKey.register(event) }
         modEventBus.addListener<RegisterGuiLayersEvent> { event ->
@@ -238,6 +266,31 @@ object HhfpsClient {
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn> {
             com.hhfps.client.ClientState.clearMatchState()
         }
+
+        // When TaCZ's refit screen closes in virtual mode, persist what was configured there.
+        NeoForge.EVENT_BUS.addListener<ScreenEvent.Closing> { event ->
+            val name = event.screen?.javaClass?.name
+            if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.VirtualRefit.isActive()) {
+                val result = com.hhfps.client.refit.VirtualRefit.close()
+                if (result != null) {
+                    val (slot, attachments) = result
+                    val spec = com.hhfps.client.loadout.LoadoutController.loadout.gunOf(slot)
+                    if (spec != null) {
+                        attachments.keys.forEach { type ->
+                            com.hhfps.client.loadout.LoadoutController.setAttachment(slot, type, attachments[type])
+                        }
+                        // drop attachments that were removed in the refit screen
+                        spec.attachments.keys.filter { it !in attachments.keys }.forEach { type ->
+                            com.hhfps.client.loadout.LoadoutController.setAttachment(slot, type, null)
+                        }
+                        com.hhfps.HhfpsMod.LOGGER.info("virtual refit result for {}: {}", slot, attachments)
+                    }
+                }
+            }
+        }
+
+        // dev: open the virtual refit screen straight from the main menu
+        NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> { openVirtualRefitIfRequested() }
 
         // Replace the vanilla title screen with the CS-like main menu.
         NeoForge.EVENT_BUS.addListener<ScreenEvent.Opening> { event ->

@@ -4,8 +4,15 @@
     "package": "com.hhfps.mixin",
     "compatibilityLevel": "JAVA_21",
     "mixins": [],
-    "client": [],
+    "client": [
+        "client.HandItemMixin",
+        "client.LocalPlayerInventoryMixin",
+        "client.PacketDistributorMixin",
+        "client.tacz.ClientMessageRefitGunMixin",
+        "client.tacz.ClientMessageUnloadMixin"
+    ],
     "injectors": {
         "defaultRequire": 1
-    }
+    },
+    "plugin": "com.hhfps.mixin.plugin.HhfpsMixinPlugin"
 }
