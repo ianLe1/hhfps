@@ -132,9 +132,27 @@ object HhfpsClient {
                 val data = net.minecraft.client.multiplayer.ServerData(
                     "HHFPS", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
                 )
-                net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
-                    screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                runCatching {
+                    net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                        screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                    )
+                }.onFailure {
+                    com.hhfps.HhfpsMod.LOGGER.error("match connect: startConnecting threw: {}", it.toString(), it)
+                }
+                com.hhfps.HhfpsMod.LOGGER.info(
+                    "match connect: screen after startConnecting = {}, level = {}, connection = {}",
+                    mc.screen?.javaClass?.simpleName, mc.level != null, mc.connection != null,
                 )
+                // the local world teardown replaces screens: make sure the connect screen survives
+                if (mc.screen !is net.minecraft.client.gui.screens.ConnectScreen && mc.connection == null) {
+                    com.hhfps.HhfpsMod.LOGGER.warn("match connect: connect screen was lost, re-opening it")
+                    runCatching {
+                        net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                            com.hhfps.client.screen.HhfpsMainMenuScreen(), mc,
+                            net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                        )
+                    }.onFailure { com.hhfps.HhfpsMod.LOGGER.error("match connect: retry failed: {}", it.toString()) }
+                }
                 MatchmakerClient.resetLocal()
             }
             if (System.getenv("HHFPS_AUTOMATCH") == "1" && MatchmakerClient.phase == MatchmakerClient.Phase.IDLE) {

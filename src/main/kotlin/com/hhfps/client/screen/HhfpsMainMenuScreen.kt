@@ -501,6 +501,9 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         when (MatchmakerClient.phase) {
             MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
             MatchmakerClient.Phase.IDLE -> {
+                // drop the local lobby world now: the connect that follows a match must not have to
+                // shut an integrated server down (that is what looked like a black screen)
+                com.hhfps.client.lobby.LobbyWorld.leaveForMatch()
                 com.hhfps.client.ClientState.lastNotice = null
                 MatchmakerClient.join(name, "")
             }

@@ -61,6 +61,22 @@ object LobbyWorld {
         suppressed = false
     }
 
+    /**
+     * Leave the local lobby world *before* a match connection starts.
+     *
+     * `Minecraft#disconnect()` spin-waits (running ticks) until the integrated server is down, with
+     * a dark ProgressScreen on screen. Doing that at match time looked like a black screen right
+     * after matching, so it is done here instead - while the player is already waiting in the queue.
+     */
+    fun leaveForMatch() {
+        val mc = Minecraft.getInstance()
+        if (mc.level == null || !mc.hasSingleplayerServer()) return
+        suppress()
+        HhfpsMod.LOGGER.info("lobby: leaving the local world before matchmaking")
+        runCatching { mc.disconnect() }
+            .onFailure { HhfpsMod.LOGGER.warn("lobby: leaveForMatch failed: {}", it.toString()) }
+    }
+
     fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") != "0"
 
     /** Called every client tick from [com.hhfps.client.HhfpsClient]. */
