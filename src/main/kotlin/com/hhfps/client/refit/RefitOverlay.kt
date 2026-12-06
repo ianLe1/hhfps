@@ -85,7 +85,14 @@ object RefitOverlay {
             "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件 · 点上方槽位换件",
             12, 24, 0xCCFFFFFF.toInt(), false,
         )
-        val header = "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件"
+        val inStack = runCatching { com.hhfps.common.loadout.TaczBridge.specOf(RefitSession.currentStack())?.attachments }
+            .getOrNull().orEmpty()
+        val header = if (inStack.size == attachments.size) {
+            "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件"
+        } else {
+            // visible mismatch: our map has N but the gun item itself only carries M
+            "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件（枪械 NBT ${inStack.size}，预览会不一致）"
+        }
         val now = System.currentTimeMillis()
         val line = if (status.isNotBlank() && now - statusAt < 4000) status else header
         val color = if (status.isNotBlank() && now - statusAt < 4000) 0xFFFFB066.toInt() else 0x99FFFFFF.toInt()

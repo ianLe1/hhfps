@@ -82,7 +82,12 @@ object RefitSession {
         this.gunStack = gunStack
         inventory = RefitInventory(Minecraft.getInstance().player, gunSlot.coerceIn(0, 8), gunStack, candidates.toMutableList())
         this.gunId = id
-        HhfpsMod.LOGGER.info("refit session: {} with {} candidates", id, candidates.size)
+        val inStack = runCatching { com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments }
+            .getOrNull().orEmpty()
+        HhfpsMod.LOGGER.info(
+            "refit session: {} with {} candidates; gun starts with {}/{} attachments readable from its NBT ({})",
+            id, candidates.size, inStack.size, startAtts.size, inStack,
+        )
         return true
     }
 
