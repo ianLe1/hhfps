@@ -117,7 +117,11 @@ object LobbyService {
         if (!isLobbyLevel(player.level())) return
         runCatching {
             val stored = com.hhfps.common.loadout.LoadoutStore.get(player)
-            val spec = stored.primary ?: com.hhfps.core.GunSpec(DEFAULT_SHOWCASE_GUN, emptyMap())
+            // hold whatever the player actually has equipped: primary, else the first filled slot
+            val spec = stored.primary
+                ?: stored.secondary
+                ?: stored.tactical
+                ?: com.hhfps.core.GunSpec(DEFAULT_SHOWCASE_GUN, emptyMap())
             val signature = spec.gunId + "|" + spec.attachments.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
             if (equipped[player.uuid] == signature) return
             val built = com.hhfps.common.loadout.LoadoutItems.build(spec, virtualAmmo = false, virtualAmmoAmount = 0)
