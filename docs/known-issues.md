@@ -310,3 +310,16 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 - 附带发现：**PrismLauncher 每次启动都要联网解析组件元数据**，网络抖动时它直接不启动游戏
   （`Component list update/resolve task failed`），与本 mod 无关；直接 `java ... EntryPoint` 绕过也不行
   （NewLaunch 引导需要启动器上下文，会 `Launch aborted by the launcher`）。
+
+## 2026-12-06 改装 / 快捷栏 / 离线数据
+
+- **改枪交给 TaCZ 自己**：`com.tacz.guns.client.gui.GunRefitScreen` 有无参构造，客户端 `setScreen(new GunRefitScreen())`
+  就是原版改枪界面（读取手持枪械）。我们的配装台只做入口 + 只读摘要；改完由服务端
+  `LoadoutService.syncFromInventory()` 每 2 秒把背包里的枪（gunId + 已装配件）回收成配装，
+  所以 TaCZ UI 的改动会自动持久化。LIVE 对局中禁止改枪（拒绝 payload + 停止回收）。
+- **客户端拿不到 TaCZ 枪索引**：`TimelessAPI.getCommonGunIndex` 的数据是服务端在加入时同步的，
+  主菜单（未进服）里客户端查询为空 —— 所以分槽目录/配件表必须来自服务端或**打包快照**：
+  `tools/gen-default-catalog.py` 从枪包生成 `assets/hhfps/default_catalog.txt` 与
+  `default_attachments.txt`（2876 条枪-配件对，展开 `#tag` 后才完整）。
+- **FPS 快捷栏**：`WeaponBarLayer` 在右下角竖排 4 槽（主/副/战术/特殊），
+  通过 `RenderGuiLayerEvent.Pre` 取消 `minecraft:hotbar` 层来替换原版快捷栏（仅对局/靶场生效）。

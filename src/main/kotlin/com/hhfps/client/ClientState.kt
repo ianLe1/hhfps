@@ -70,7 +70,10 @@ object ClientState {
             if (bundled.isNotBlank()) {
                 catalog = bundled
                 com.hhfps.client.loadout.GunListCache.saveCatalog(bundled)
-                com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                if (!bundledLogged) {
+                    bundledLogged = true
+                    com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                }
                 src = bundled
             }
         }
@@ -110,12 +113,15 @@ object ClientState {
         }
     }
 
+    private var bundledLogged = false
+
     /** Server-classified catalog: "slot|id|display" lines (display = literal or `K:<langKey>`). */
     @Volatile
     var catalog: String = ""
 
     fun onCatalog(entries: String) {
-        catalog = entries
+        // ignore empty payloads: they would wipe the bundled/cached catalog every frame
+        if (entries.isNotBlank()) catalog = entries
     }
 
     /** Slot -> (itemId, displayName) list, resolved and cached. */
@@ -131,7 +137,10 @@ object ClientState {
             if (bundled.isNotBlank()) {
                 catalog = bundled
                 com.hhfps.client.loadout.GunListCache.saveCatalog(bundled)
-                com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                if (!bundledLogged) {
+                    bundledLogged = true
+                    com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                }
                 src = bundled
             }
         }
