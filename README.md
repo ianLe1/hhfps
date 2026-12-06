@@ -1,64 +1,62 @@
-# HHFPS — COD 风格 FPS 核心玩法模组
+# HHFPS — Minecraft 1.21.1 / NeoForge 的战术 FPS 核心玩法（Kotlin）
 
-Minecraft **1.21.1** · **NeoForge 21.1.x** · **Kotlin 2.4.21**（Kotlin for Forge 5.13.0）
+像 COD/CS2 一样在 MC 里打团队死斗：**进服前匹配 → 选图 → 配装改枪 → 开局计分 HUD → 靶场练枪**。
+纯 Kotlin 实现（Kotlin for Forge），玩法数学与规则全部放在 `:core` 纯 Kotlin 模块里做单测。
 
-> 当前阶段：**P0 工程骨架**（`./gradlew build` 通过后进入 P1 匹配/对局）。
+## 现在能玩什么
 
-## 版本矩阵（锁定）
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| 匹配（进服前） | ✅ | 服务端内置 HTTP 匹配服务（默认 `127.0.0.1:8081`），主菜单排队 → 匹配成功才连接服务器；地图按优先级排序分配 |
+| 组队 / 邀请 | ✅ | 4 位邀请码；`在线` 列表把**停在主菜单的玩家也算在线**（presence 20s），点名字一键邀请，被邀请者一键接受 |
+| 对局 | ✅ | 8 个空维度 `hhfps:match_1..8`、结构地图放置与复位、5 队 TDM、边界回传、破坏/爆炸保护 |
+| 对局 HUD | ✅ | 顶部记分板（队色条 + 比分 + 倒计时 + 目标分，己方高亮）、击杀信息、个人 K/D/在场人数 |
+| 智能重生 | ✅ | 候选点按边界采样 + 地面扫描 + 敌人 LOS 过滤 + 评分（近敌近友优先），日志可查 |
+| 雷达 | ✅ | **服务端权威可见性**：自己视野+LOS / 队友视野共享 / 枪声记忆，只下发允许显示的敌人；客户端画雷达方块 |
+| 配装 / 改枪 | ✅ | 独立全屏「配装台」：点枪即装备、点配件即生效（无需保存）；槽位=主武器(长枪)/副武器(手枪·近战)/战术(重武器·投掷物)/特殊(11 件池) |
+| 改枪码 | ✅ | `HHL1.` 多槽码（CRC32），可复制/粘贴分享；服务端白名单校验并丢弃非法内容 |
+| 虚拟子弹 | ✅ | 用 TaCZ `DummyAmmo` 作为无限备弹（COD 式），对局与靶场自动补满 |
+| 本地靶场 | ✅ | 主菜单「本地靶场」/ `/hhfps range`：3 条靶道、自动补弹回血、掉下甲板自动拉回 |
+| 特殊装备 | ✅ 效果已接 | 11 件池：爆反装甲 / 磁偏转 / 综合补给包 / 静步鞋 / 外骨骼 / 起搏器 / 狂暴针剂 / 超感耳机 / 自爆冷罐 / 信号弹（喷气背包待做） |
+| 进度 / 排行 | ✅ | 击杀·阵亡·对局·胜场 + `RankMath` 段位（10 点=1 级 / 100 级=1 三角 / 1000 三角=1 六角星），`/hhfps rank`、主菜单「排行」页 |
+| Bot 填充 / 语音 | ⏳ | 见 `docs/roadmap.md` |
 
-| 组件 | 版本 |
-|---|---|
-| Minecraft | 1.21.1 |
-| NeoForge | 21.1.268 |
-| JDK | 21 |
-| Kotlin / KFF | 2.4.21 / kotlinforforge 5.13.0 |
-| TaCZ | 1.21.1-1.2.0-hotfix（正式版） |
-| LesRaisins Tactical Equipements | 0.4.4（TACZ 官方附属） |
-| TaCZ Tweaks | 3.0.0-alpha.12+1.21.1-neoforge（alpha） |
-| TacZ: Caliber Ammo | 0.5.1（CurseForge） |
-| YACL | 3.8.2+1.21.1-neoforge（Tweaks 前置） |
-| ParCool | 1.21.1-4.0.2.0（需 Curios） |
-| Xaero's Minimap | 26.6.0（client） |
-| Plasmo Voice | 2.1.17（NeoForge） |
-
-## 模块结构
-
-- `:core` — 纯 Kotlin 玩法数学（无 Minecraft 导入），**可离线构建/测试**：`./gradlew :core:test`
-- `:mod`（根工程）— NeoForge 模组本体，依赖 `:core`，构建需要能访问 `maven.neoforged.net`（见 docs/known-issues.md）
-
-## 快速开始
+## 构建与运行
 
 ```bash
-# 终端 1（需要 JDK 21；首次会下载 NeoForge userdev，较慢）
-./gradlew runServer
-./gradlew runClient
+# 只跑纯逻辑单测（54 个）
+G=$(ls -d ~/.gradle/wrapper/dists/gradle-8.14.5-bin/*/gradle-8.14.5/bin/gradle)
+"$G" --no-daemon :core:test
 
-# 构建发布 jar（build/libs/hhfps-0.1.0.jar）
-./gradlew build
+# 构建 jar
+"$G" --no-daemon build          # -> build/libs/hhfps-0.1.0.jar
+
+# 开发服务器（含匹配服务 8081 + 游戏端口 25565）
+"$G" --no-daemon runServer
 ```
 
-终端用户环境：把 `hhfps-0.1.0.jar` 与 **kotlinforforge 5.13.0** 一起放进 `mods/`；TACZ/ParCool/Xaero/PV 按 `docs/decisions.md` 的版本矩阵安装。
+依赖的模组放进 `libs/`（编译期）与 `run/mods/`（开发运行期）：TaCZ 1.21.1-1.2.0-hotfix、
+绿葡萄 lrtactical、YACL、Kotlin for Forge。TaCZ 为 `compileOnly`，未安装时配装功能自动降级。
 
-## 目录
+## 玩法指令
 
 ```
-docs/
-  decisions.md   已拍板的设计决策 + 默认值 + 溢出/安全红线
-  architecture.md 模块/包结构、运行流程、第三方集成与 Mixin 计划
-  schemas.md     地图 metadata、改枪码、DB、网络包、配置、属性
-  roadmap.md     P0–P6 分阶段交付与验收
-src/main/kotlin/com/hhfps/   源码（入口/配置/属性/网络）
-src/main/resources/          mods.toml / mixins / 语言文件
+/hhfps queue join|leave|status     匹配队列
+/hhfps range [leave]               本地靶场进出
+/hhfps rank                        查看自己的点数与段位
+/hhfps status                      匹配状态
+/hhfps debug start [秒] | startmap <地图> | genmap <地图> | end   开发用
 ```
 
-## 状态与下一步
+## 开发用环境变量（仅调试）
 
-- [x] P0：Gradle + Kotlin 骨架、配置、属性注册、网络通道骨架（build ✅ / :core 26 test ✅ / runServer 启动 ✅）
-- [ ] P1：匹配/队列 → 维度池 → 结构装配 → TDM 主循环（无 GUI）→ GUI/组队/bot
-- [ ] P2：装备槽 + 改枪码（TACZ API）
-- [ ] P3：智能重生 + 服务端雷达裁剪 + 共享标记
-- [ ] P4：枪械等级/段位/成就 + 队内语音（PV）
-- [ ] P5：11 件特殊装备
-- [ ] P6：压测、反作弊审查、版本矩阵 CI
+- `HHFPS_CAPTURE=1`：菜单/对局/断线后自动截图（`screenshots/hhfps-*-capture`）
+- `HHFPS_DEBUG_OVERLAY=1`：主菜单画期望包围盒绿框
+- `HHFPS_AUTOMATCH=1` / `HHFPS_AUTOLOADOUT=...` / `HHFPS_RANGE=1`：无人值守跑通 入队→连接→开局→靶场
+- `HHFPS_FAKE_FEED=1`（服务端）：每 5s 发假击杀信息；`HHFPS_FAKE_KILL=1`：定时击杀并自动重生
 
-细节与待确认项见 `docs/decisions.md` §3。
+## 文档
+
+- `docs/roadmap.md`：路线图与各阶段完成情况
+- `docs/architecture.md`、`docs/decisions.md`、`docs/schemas.md`：架构、决策、协议
+- `docs/known-issues.md`：踩过的坑（TaCZ 模型单位/虚拟子弹/绿葡萄变体物品/Prism 联网启动等）
