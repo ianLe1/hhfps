@@ -36,7 +36,7 @@ internal object TaczImpl {
             val arl = ResourceLocation.tryParse(attId) ?: continue
             runCatching { builder.putAttachment(typeEnum, arl) }
         }
-        return runCatching { builder.build() }.getOrNull()
+        return runCatching { builder.build(RegistryProviders.current()) }.getOrNull()
     }
 
     fun gunIds(): List<String> =
@@ -103,7 +103,7 @@ internal object TaczImpl {
                     )
                 }
         }
-        return runCatching { builder.build() }
+        return runCatching { builder.build(RegistryProviders.current()) }
             .onFailure {
                 com.hhfps.HhfpsMod.LOGGER.warn(
                     "buildGun {}: builder.build() failed with attachments {}: {}",
