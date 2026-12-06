@@ -115,6 +115,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         when (selectedTab) {
             0 -> drawMatchmaking(guiGraphics, mouseX, mouseY, t)
             1 -> drawLoadout(guiGraphics, mouseX, mouseY)
+            2 -> drawRanks(guiGraphics)
             else -> drawComingSoon(guiGraphics)
         }
         contentPose.popPose()
@@ -326,6 +327,41 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.smallLabel(g, font, "点枪即装备、点配件即生效，无需保存", x, btnOpenLoadout.bottom() + 8, UiKit.FAINT)
         if (com.hhfps.client.ClientState.loadoutMessage.isNotBlank()) {
             UiKit.smallLabel(g, font, com.hhfps.client.ClientState.loadoutMessage, x, btnOpenLoadout.bottom() + 22, UiKit.DIM)
+        }
+    }
+
+    /** P4 ranking tab: points + rank text + K/D, straight from the server snapshot. */
+    private fun drawRanks(g: GuiGraphics) {
+        val x = contentX
+        val y = contentTop - 62
+        UiKit.bigText(g, font, "排行", x, y, 1.5f, UiKit.WHITE)
+        UiKit.smallLabel(g, font, "RANKS · 10 点 = 1 级 · 100 级 = 1 三角 · 1000 三角 = 1 六角星", x + 52, y + 12, UiKit.DIM)
+        UiKit.accentUnderline(g, x, y + 40, 96)
+
+        val right = if (opRect.w > 0) opRect.x - 16 else width - 40
+        val rowW = (right - x).coerceAtLeast(220).coerceAtMost(460)
+        val headerY = y + 52
+        g.fill(x, headerY, x + rowW, headerY + 16, 0x990C1016.toInt())
+        g.drawString(font, "#", x + 6, headerY + 4, UiKit.DIM, false)
+        g.drawString(font, "玩家", x + 22, headerY + 4, UiKit.DIM, false)
+        g.drawString(font, "点数", x + 150, headerY + 4, UiKit.DIM, false)
+        g.drawString(font, "段位", x + 205, headerY + 4, UiKit.DIM, false)
+        g.drawString(font, "K / D", x + rowW - 66, headerY + 4, UiKit.DIM, false)
+
+        val rows = com.hhfps.client.ClientState.progressionRows()
+        if (rows.isEmpty()) {
+            UiKit.smallLabel(g, font, "还没有数据：打一场对局后这里会出现排行（离线时显示缓存）", x, headerY + 26, UiKit.FAINT)
+        } else {
+            rows.take(10).forEachIndexed { i, r ->
+                val yy = headerY + 18 + i * 17
+                if (i % 2 == 0) g.fill(x, yy, x + rowW, yy + 16, 0x330C1016)
+                g.drawString(font, "${i + 1}", x + 6, yy + 4, if (i == 0) UiKit.ORANGE else UiKit.DIM, false)
+                g.drawString(font, r[0], x + 22, yy + 4, if (i == 0) UiKit.ORANGE else 0xFFDDE2EA.toInt(), false)
+                g.drawString(font, r[1], x + 150, yy + 4, UiKit.WHITE, false)
+                g.drawString(font, r[2], x + 205, yy + 4, 0xFFFFD24C.toInt(), false)
+                g.drawString(font, "${r[3]} / ${r[4]}", x + rowW - 66, yy + 4, UiKit.DIM, false)
+            }
+            UiKit.smallLabel(g, font, "对局 / 胜场：${rows.firstOrNull()?.let { "${it[5]} / ${it[6]}" } ?: "-"}", x, headerY + 18 + 10 * 17 + 6, UiKit.FAINT)
         }
     }
 

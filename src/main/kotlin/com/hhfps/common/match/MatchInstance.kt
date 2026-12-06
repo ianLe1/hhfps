@@ -151,6 +151,15 @@ class MatchInstance(
                 MatchWorldPlacer.restore(lvl, appliedPieces)
             }
             val server = lvl.server
+            // progression: record this match for everyone before teleporting out
+            for (uuid in allPlayers) {
+                val p = server.playerList.getPlayer(uuid) ?: continue
+                val won = winnerIdx != null && teamOf(uuid)?.index == winnerIdx
+                com.hhfps.common.progress.ProgressionStore.recordMatch(
+                    p.gameProfile.name, kills[uuid] ?: 0, deaths[uuid] ?: 0, won,
+                )
+                com.hhfps.common.progress.ProgressionStore.sendRanking(p)
+            }
             val ow = server.overworld()
             val spawn = ow.sharedSpawnPos
             for (uuid in allPlayers) {

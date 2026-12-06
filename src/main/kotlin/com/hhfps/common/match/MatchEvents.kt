@@ -16,6 +16,7 @@ object MatchEvents {
 
     fun onServerStarting(event: ServerStartingEvent) {
         MatchManager.attach(event.server)
+        com.hhfps.common.progress.ProgressionStore.attach(event.server)
         MatchSelfTest.init()
         // dev visibility: what the loadout catalog will offer per slot
         runCatching {
@@ -30,6 +31,7 @@ object MatchEvents {
     }
 
     fun onServerStopping(event: ServerStoppingEvent) {
+        com.hhfps.common.progress.ProgressionStore.detach()
         MatchManager.detach()
     }
 
@@ -89,6 +91,7 @@ object MatchEvents {
         if (srv != null && MatchmakerService.onPlayerLogin(srv, player.gameProfile.name)) {
             return
         }
+        com.hhfps.common.progress.ProgressionStore.sendRanking(player)
         MatchManager.sendQueueStatus(player, open = true)
         if (System.getProperty("hhfps.devtools.menuprobe") == "true") {
             MatchManager.scheduleMenuProbe(player)

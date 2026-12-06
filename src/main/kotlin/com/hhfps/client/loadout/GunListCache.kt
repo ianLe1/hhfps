@@ -32,6 +32,20 @@ object GunListCache {
         if (f.isFile) f.readText(Charsets.UTF_8).trim() else ""
     }.getOrDefault("")
 
+    fun saveProgression(entries: String) {
+        if (entries.isBlank()) return
+        runCatching {
+            val f = File(Minecraft.getInstance().gameDirectory, "config/hhfps/progression_cache.txt")
+            f.parentFile?.mkdirs()
+            f.writeText(entries, Charsets.UTF_8)
+        }
+    }
+
+    fun loadProgression(): String = runCatching {
+        val f = File(Minecraft.getInstance().gameDirectory, "config/hhfps/progression_cache.txt")
+        if (f.isFile) f.readText(Charsets.UTF_8).trim() else ""
+    }.getOrDefault("")
+
     fun save(guns: String) {
         if (guns.isBlank()) return
         runCatching {

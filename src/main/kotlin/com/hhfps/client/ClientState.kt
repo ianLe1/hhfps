@@ -54,6 +54,23 @@ object ClientState {
 
     fun attachmentsFor(gunId: String): List<Pair<String, String>>? = gunAttachments[gunId]
 
+    /** Ranking table from the server: `name|points|rankText|kills|deaths|matches|wins` lines. */
+    @Volatile
+    var progression: String = ""
+
+    fun progressionRows(): List<List<String>> {
+        var src = progression
+        if (src.isBlank()) {
+            src = com.hhfps.client.loadout.GunListCache.loadProgression()
+            if (src.isNotBlank()) progression = src
+        }
+        if (src.isBlank()) return emptyList()
+        return src.split('\n').mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size >= 7) parts else null
+        }
+    }
+
     /** Visible enemy markers from the server: "x|y|z|kind" lines (kind = seen / heard). */
     @Volatile
     var radar: String = ""

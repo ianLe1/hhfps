@@ -156,6 +156,19 @@ object HhfpsPackets {
         )
 
         registrar.playToClient(
+            ProgressionPayload.TYPE,
+            ProgressionPayload.STREAM_CODEC,
+            object : IPayloadHandler<ProgressionPayload> {
+                override fun handle(payload: ProgressionPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork {
+                        com.hhfps.client.ClientState.progression = payload.entries
+                        com.hhfps.client.loadout.GunListCache.saveProgression(payload.entries)
+                    }
+                }
+            },
+        )
+
+        registrar.playToClient(
             RadarPayload.TYPE,
             RadarPayload.STREAM_CODEC,
             object : IPayloadHandler<RadarPayload> {
@@ -346,6 +359,19 @@ object HhfpsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, GunCatalogPayload> =
                 StreamCodec.composite(ByteBufCodecs.STRING_UTF8, GunCatalogPayload::entries, ::GunCatalogPayload)
+        }
+    }
+
+    /** S2C: player ranking table (`name|points|rankText|kills|deaths|matches|wins` lines). */
+    class ProgressionPayload(val entries: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<ProgressionPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<ProgressionPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("progression"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, ProgressionPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, ProgressionPayload::entries, ::ProgressionPayload)
         }
     }
 
