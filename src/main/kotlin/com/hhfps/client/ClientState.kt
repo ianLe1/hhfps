@@ -64,6 +64,26 @@ object ClientState {
             src = com.hhfps.client.loadout.GunListCache.loadProgression()
             if (src.isNotBlank()) progression = src
         }
+        if (src.isBlank()) {
+            // bundled snapshot of the default pack (works offline: the client has no TaCZ index yet)
+            val bundled = com.hhfps.common.loadout.BundledCatalog.catalog()
+            if (bundled.isNotBlank()) {
+                catalog = bundled
+                com.hhfps.client.loadout.GunListCache.saveCatalog(bundled)
+                com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                src = bundled
+            }
+        }
+        if (src.isBlank()) {
+            // last resort: build locally from the client's TaCZ index
+            val local = runCatching { com.hhfps.common.loadout.LoadoutCatalog.build() }.getOrNull().orEmpty()
+            if (local.isNotBlank()) {
+                catalog = local
+                com.hhfps.client.loadout.GunListCache.saveCatalog(local)
+                com.hhfps.HhfpsMod.LOGGER.info("catalog built locally: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(local))
+                src = local
+            }
+        }
         if (src.isBlank()) return emptyList()
         return src.split('\n').mapNotNull { line ->
             val parts = line.split('|')
@@ -104,6 +124,26 @@ object ClientState {
         if (src.isBlank()) {
             src = com.hhfps.client.loadout.GunListCache.loadCatalog()
             if (src.isNotBlank()) catalog = src
+        }
+        if (src.isBlank()) {
+            // bundled snapshot of the default pack (works offline: the client has no TaCZ index yet)
+            val bundled = com.hhfps.common.loadout.BundledCatalog.catalog()
+            if (bundled.isNotBlank()) {
+                catalog = bundled
+                com.hhfps.client.loadout.GunListCache.saveCatalog(bundled)
+                com.hhfps.HhfpsMod.LOGGER.info("catalog loaded from bundled snapshot: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(bundled))
+                src = bundled
+            }
+        }
+        if (src.isBlank()) {
+            // last resort: build locally from the client's TaCZ index
+            val local = runCatching { com.hhfps.common.loadout.LoadoutCatalog.build() }.getOrNull().orEmpty()
+            if (local.isNotBlank()) {
+                catalog = local
+                com.hhfps.client.loadout.GunListCache.saveCatalog(local)
+                com.hhfps.HhfpsMod.LOGGER.info("catalog built locally: {}", com.hhfps.common.loadout.LoadoutCatalog.summary(local))
+                src = local
+            }
         }
         if (src.isBlank()) return emptyList()
         return src.split('\n').mapNotNull { line ->

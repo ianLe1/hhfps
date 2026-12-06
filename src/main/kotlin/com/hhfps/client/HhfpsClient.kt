@@ -216,6 +216,11 @@ object HhfpsClient {
         modEventBus.addListener<RegisterGuiLayersEvent> { event ->
             LoadingOverlayLayer.register(event)
             MatchHudLayer.register(event)
+            com.hhfps.client.hud.WeaponBarLayer.register(event)
+        }
+        // FPS weapon bar replaces the vanilla hotbar while in a match / practice range
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre> { event ->
+            com.hhfps.client.hud.WeaponBarLayer.hideVanillaHotbar(event)
         }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {
             MatchMenuKey.onClientTick()

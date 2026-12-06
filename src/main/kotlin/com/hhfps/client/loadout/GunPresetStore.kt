@@ -83,6 +83,47 @@ object GunPresetStore {
         return removed
     }
 
+    /** Per-gun share codes (HHG1) saved as presets: name -> code. */
+    private val gunCodes = LinkedHashMap<String, String>()
+    private var gunLoaded = false
+
+    private fun gunFile(): File = File(Minecraft.getInstance().gameDirectory, "config/hhfps/guncodes.json")
+
+    private fun ensureGunLoaded() {
+        if (gunLoaded) return
+        gunLoaded = true
+        runCatching {
+            val f = gunFile()
+            if (!f.isFile) return@runCatching
+            val root = JsonParser.parseString(f.readText(Charsets.UTF_8)).asJsonObject
+            root.entrySet().forEach { (k, v) -> gunCodes[k] = v.asString }
+        }
+    }
+
+    fun gunCodeNames(): List<String> {
+        ensureGunLoaded()
+        return gunCodes.keys.toList()
+    }
+
+    fun gunCode(name: String): String? {
+        ensureGunLoaded()
+        return gunCodes[name]
+    }
+
+    fun saveGunCode(name: String, code: String): String {
+        ensureGunLoaded()
+        val key = name.trim().ifBlank { "枪码${gunCodes.size + 1}" }.take(24)
+        gunCodes[key] = code
+        runCatching {
+            val root = JsonObject()
+            gunCodes.forEach { (k, v) -> root.addProperty(k, v) }
+            val f = gunFile()
+            f.parentFile?.mkdirs()
+            f.writeText(gson.toJson(root), Charsets.UTF_8)
+        }
+        return key
+    }
+
     /** Short display name for a gun id ("tacz:hk416d" -> "hk416d", "tacz:bf1_ak47" -> "bf1 ak47"). */
     fun shortGunName(gunId: String): String =
         gunId.substringAfter(':').replace('_', ' ').uppercase()

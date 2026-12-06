@@ -36,6 +36,8 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
     private var btnCopy = R(0, 0, 0, 0)
     private var btnPaste = R(0, 0, 0, 0)
     private var btnClear = R(0, 0, 0, 0)
+    private var btnSaveCode = R(0, 0, 0, 0)
+    private var presetRects = mutableListOf<Pair<String, R>>()
     private var btnUp = R(0, 0, 0, 0)
     private var btnDown = R(0, 0, 0, 0)
     private var statusText = ""
@@ -50,11 +52,31 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
 
     private fun selectedGun(): String? = LoadoutController.loadout.gunOf(slot)?.gunId
 
-    private fun requestAttachments(gunId: String) {
-        if (ClientState.attachmentsFor(gunId) != null) return
+    /** Attachment options for a gun: server snapshot -> disk cache -> computed locally (works offline). */
+    private fun attachmentOptions(gunId: String): List<Pair<String, String>>? {
+        ClientState.attachmentsFor(gunId)?.let { return it }
+        com.hhfps.client.loadout.AttachmentCache.get(gunId)?.let { cached ->
+            ClientState.onGunAttachments(gunId, cached.joinToString("\n") { (a, t) -> "$a|$t" })
+            return cached
+        }
+        val bundled = com.hhfps.common.loadout.BundledCatalog.attachments(gunId)
+        if (bundled.isNotEmpty()) {
+            ClientState.onGunAttachments(gunId, bundled.joinToString("\n") { (a, t) -> "$a|$t" })
+            com.hhfps.client.loadout.AttachmentCache.put(gunId, bundled)
+            return bundled
+        }
+        val local = runCatching { com.hhfps.common.loadout.TaczBridge.allowedAttachments(gunId) }.getOrDefault(emptyList())
+        if (local.isNotEmpty()) {
+            ClientState.onGunAttachments(gunId, local.joinToString("\n") { (a, t) -> "$a|$t" })
+            com.hhfps.client.loadout.AttachmentCache.put(gunId, local)
+            com.hhfps.HhfpsMod.LOGGER.info("attachments for {} resolved locally: {}", gunId, local.size)
+            return local
+        }
         val mc = Minecraft.getInstance()
-        if (mc.connection == null) return
-        PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.GunAttachQueryPayload(gunId))
+        if (mc.connection != null) {
+            PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.GunAttachQueryPayload(gunId))
+        }
+        return null
     }
 
     override fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -116,7 +138,14 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         } else if (specialSlot) {
             com.hhfps.core.SpecialEquipment.POOL.map { it.id to it.displayName }
         } else {
-            guns().map { it to GunPresetStore.shortGunName(it) }
+            // last resort: filter the raw gun list locally (never show every gun in every slot)
+            guns()
+                .filter {
+                    com.hhfps.core.GunSlots.acceptsItem(
+                        slot, it, com.hhfps.common.loadout.TaczBridge.gunType(it),
+                    )
+                }
+                .map { it to GunPresetStore.shortGunName(it) }
         }
         val all: List<String> = entries.map { it.first }
         g.fill(midX, listTop - 8, midX + midW, listTop, 0x00000000)
@@ -163,25 +192,29 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         val gunId = selectedGun()
         g.fill(attX, top - 8, attX + attW, bottomBar - 34, 0x990C1016.toInt())
         g.fill(attX, top - 8, attX + attW, top - 6, UiKit.ORANGE)
-        UiKit.smallLabel(g, font, "改枪 GUNSMITH", attX + 10, top + 2, UiKit.ORANGE)
+        UiKit.smallLabel(
+            g, font,
+            if (slot == Loadout.SLOT_SPECIAL) "特殊装备 SPECIAL" else "改枪 GUNSMITH",
+            attX + 10, top + 2, UiKit.ORANGE,
+        )
         attRects.clear()
         if (specialSlot) {
             val item = com.hhfps.core.SpecialEquipment.byId(LoadoutController.loadout.special)
-            UiKit.smallLabel(g, font, "特殊装备详情", attX + 10, top + 2, UiKit.ORANGE)
+            UiKit.smallLabel(g, font, "装备说明", attX + 10, top + 16, UiKit.DIM)
             if (item == null) {
-                UiKit.smallLabel(g, font, "在中间选择一件特殊装备", attX + 10, top + 24, UiKit.FAINT)
+                UiKit.smallLabel(g, font, "在中间列表里选一件特殊装备", attX + 10, top + 32, UiKit.FAINT)
             } else {
-                g.drawString(font, item.displayName, attX + 10, top + 20, UiKit.WHITE, false)
-                UiKit.smallLabel(g, font, "批次：第 ${item.batch} 批", attX + 10, top + 36, UiKit.DIM)
-                UiKit.smallLabel(g, font, item.description, attX + 10, top + 50, 0xFFC8CED8.toInt())
-                UiKit.smallLabel(g, font, "id: ${item.id}", attX + 10, top + 66, UiKit.FAINT)
+                g.drawString(font, item.displayName, attX + 10, top + 30, UiKit.WHITE, false)
+                UiKit.smallLabel(g, font, "批次：第 ${item.batch} 批", attX + 10, top + 44, UiKit.DIM)
+                UiKit.smallLabel(g, font, item.description, attX + 10, top + 58, 0xFFC8CED8.toInt())
+                UiKit.smallLabel(g, font, "id: ${item.id}", attX + 10, top + 74, UiKit.FAINT)
             }
         } else if (gunId == null) {
             UiKit.smallLabel(g, font, "先在左侧选槽位，中间点一把枪", attX + 10, top + 24, UiKit.FAINT)
         } else {
-            requestAttachments(gunId)
+            attachmentOptions(gunId)
             g.drawString(font, GunPresetStore.shortGunName(gunId), attX + 10, top + 18, UiKit.WHITE, false)
-            val allowed = ClientState.attachmentsFor(gunId)
+            val allowed = attachmentOptions(gunId)
             val spec = LoadoutController.loadout.gunOf(slot)
             if (allowed == null) {
                 UiKit.smallLabel(g, font, "配件表载入中…（需连接服务器）", attX + 10, top + 38, UiKit.FAINT)
@@ -234,10 +267,21 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
         g.fill(0, bottomBar - 4, width, height, 0xE00A0D12.toInt())
         btnCopy = R(16, bottomBar + 2, 110, 20)
         btnPaste = R(134, bottomBar + 2, 110, 20)
-        btnClear = R(252, bottomBar + 2, 110, 20)
-        fillButton(g, font, btnCopy, "复制改枪码", mouseX, mouseY, 0xFF3A4048.toInt())
-        fillButton(g, font, btnPaste, "粘贴导入", mouseX, mouseY, 0xFF3A4048.toInt())
+        btnSaveCode = R(252, bottomBar + 2, 110, 20)
+        btnClear = R(370, bottomBar + 2, 110, 20)
+        fillButton(g, font, btnCopy, "复制这把枪的码", mouseX, mouseY, 0xFF3A4048.toInt())
+        fillButton(g, font, btnPaste, "粘贴枪码", mouseX, mouseY, 0xFF3A4048.toInt())
+        fillButton(g, font, btnSaveCode, "保存枪码预设", mouseX, mouseY, 0xFF2E7BE0.toInt())
         fillButton(g, font, btnClear, "清空当前槽", mouseX, mouseY, 0xFF5A3040.toInt())
+
+        // per-gun preset chips (applies the saved HHG1 gun code to the selected slot)
+        presetRects = mutableListOf()
+        val names = GunPresetStore.gunCodeNames().takeLast(4)
+        names.forEachIndexed { i, name ->
+            val r = R(492 + i * 92, bottomBar + 2, 88, 20)
+            presetRects += name to r
+            fillButton(g, font, r, name.take(8), mouseX, mouseY, 0xFF3A4048.toInt())
+        }
         val hint = "所有操作立即生效 · 对局/靶场马上换枪"
         val now = System.currentTimeMillis()
         if (statusText.isNotBlank() && now - statusAt < 2500) {
@@ -277,21 +321,66 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                 return true
             }
             if (btnCopy.contains(mx, my)) {
-                val code = LoadoutController.codeOrNull()
-                if (code != null) {
+                val spec = LoadoutController.loadout.gunOf(slot)
+                if (spec == null) {
+                    msg("这个槽位还没有枪")
+                    return true
+                }
+                val code = runCatching { com.hhfps.core.GunCodec.encode(spec.gunId, spec.attachments) }.getOrNull()
+                if (code == null) {
+                    msg("这把枪不支持改枪码（非 TACZ 枪械）")
+                } else {
                     Minecraft.getInstance().keyboardHandler.setClipboard(code)
-                    msg("改枪码已复制")
-                } else msg("编码失败")
+                    msg("已复制 ${GunPresetStore.shortGunName(spec.gunId)} 的改枪码")
+                }
                 return true
             }
             if (btnPaste.contains(mx, my)) {
                 val clip = Minecraft.getInstance().keyboardHandler.getClipboard().trim()
-                when (val r = LoadoutCodec.decode(clip)) {
-                    is LoadoutCodec.DecodeResult.Ok -> {
-                        LoadoutController.replaceAll(r.loadout)
-                        msg("已导入改枪码")
+                when (val r = com.hhfps.core.GunCodec.decode(clip)) {
+                    is com.hhfps.core.GunCodec.Result -> {
+                        LoadoutController.equip(slot, r.gunId)
+                        r.attachments.forEach { (type, att) -> LoadoutController.setAttachment(slot, type, att) }
+                        msg("已导入 ${GunPresetStore.shortGunName(r.gunId)} 的改枪码")
                     }
-                    is LoadoutCodec.DecodeResult.Err -> msg("无效改枪码：${r.reason}")
+                    is com.hhfps.core.GunCodec.Failure -> {
+                        // fall back to a whole-loadout code so older codes still work
+                        when (val old = LoadoutCodec.decode(clip)) {
+                            is LoadoutCodec.DecodeResult.Ok -> {
+                                LoadoutController.replaceAll(old.loadout)
+                                msg("已导入整套配装码")
+                            }
+                            is LoadoutCodec.DecodeResult.Err -> msg("无效改枪码：${r.reason}")
+                        }
+                    }
+                }
+                return true
+            }
+            if (btnSaveCode.contains(mx, my)) {
+                val spec = LoadoutController.loadout.gunOf(slot)
+                if (spec == null) {
+                    msg("这个槽位还没有枪")
+                    return true
+                }
+                val code = runCatching { com.hhfps.core.GunCodec.encode(spec.gunId, spec.attachments) }.getOrNull()
+                if (code == null) {
+                    msg("这把枪不支持改枪码")
+                    return true
+                }
+                val name = GunPresetStore.saveGunCode(GunPresetStore.shortGunName(spec.gunId), code)
+                msg("已保存枪码预设 $name")
+                return true
+            }
+            presetRects.firstOrNull { it.second.contains(mx, my) }?.let { (name, _) ->
+                val code = GunPresetStore.gunCode(name)
+                if (code == null) return true
+                when (val r = com.hhfps.core.GunCodec.decode(code)) {
+                    is com.hhfps.core.GunCodec.Result -> {
+                        LoadoutController.equip(slot, r.gunId)
+                        r.attachments.forEach { (type, att) -> LoadoutController.setAttachment(slot, type, att) }
+                        msg("已载入枪码预设 $name")
+                    }
+                    is com.hhfps.core.GunCodec.Failure -> msg("预设损坏：${r.reason}")
                 }
                 return true
             }

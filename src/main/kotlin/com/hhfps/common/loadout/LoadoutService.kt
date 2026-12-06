@@ -195,29 +195,7 @@ object LoadoutService {
     }
 
     /** Classified catalog so the client never has to guess slot categories or gun names. */
-    fun buildCatalog(): String {
-        val lines = mutableListOf<String>()
-        for ((id, type, nameKey) in TaczBridge.gunCatalog()) {
-            val slot = when {
-                com.hhfps.core.GunSlots.acceptsItem(Loadout.SLOT_SECONDARY, id, type) -> Loadout.SLOT_SECONDARY
-                com.hhfps.core.GunSlots.acceptsItem(Loadout.SLOT_TACTICAL, id, type) -> Loadout.SLOT_TACTICAL
-                type in com.hhfps.core.GunSlots.PRIMARY_TYPES || type.isBlank() -> Loadout.SLOT_PRIMARY
-                else -> continue
-            }
-            lines += "$slot|$id|K:$nameKey"
-        }
-        // 绿葡萄 gear (only the ones that actually exist in the current mod set)
-        for (id in com.hhfps.core.GunSlots.MELEE_ITEMS) {
-            if (LoadoutItems.isRegistered(id)) lines += "${Loadout.SLOT_SECONDARY}|$id|${com.hhfps.core.GunSlots.greenGrapeName(id)}"
-        }
-        for (id in com.hhfps.core.GunSlots.THROWABLE_ITEMS) {
-            if (LoadoutItems.isRegistered(id)) lines += "${Loadout.SLOT_TACTICAL}|$id|${com.hhfps.core.GunSlots.greenGrapeName(id)}"
-        }
-        for (item in com.hhfps.core.SpecialEquipment.POOL) {
-            lines += "${Loadout.SLOT_SPECIAL}|${item.id}|${item.displayName}"
-        }
-        return lines.joinToString("\n")
-    }
+    fun buildCatalog(): String = LoadoutCatalog.build()
 
     fun sendCatalog(player: ServerPlayer) {
         val catalog = buildCatalog()
