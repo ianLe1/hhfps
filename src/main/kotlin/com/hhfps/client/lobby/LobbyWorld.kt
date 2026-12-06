@@ -69,6 +69,7 @@ object LobbyWorld {
      * after matching, so it is done here instead - while the player is already waiting in the queue.
      */
     fun leaveForMatch() {
+        if (!enabled()) return
         val mc = Minecraft.getInstance()
         if (mc.level == null || !mc.hasSingleplayerServer()) return
         suppress()
@@ -77,7 +78,13 @@ object LobbyWorld {
             .onFailure { HhfpsMod.LOGGER.warn("lobby: leaveForMatch failed: {}", it.toString()) }
     }
 
-    fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") != "0"
+    /**
+     * Opt-in for now: shutting an integrated world down on the way into a match can wedge the
+     * client (Minecraft#disconnect spin-waits for the integrated server), which showed up as a
+     * black screen after matching. Set `HHFPS_LOBBY=1` to bring the 3D lobby back while that
+     * teardown path is being fixed.
+     */
+    fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") == "1"
 
     /** Called every client tick from [com.hhfps.client.HhfpsClient]. */
     fun tick(mc: Minecraft) {
