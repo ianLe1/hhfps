@@ -24,6 +24,7 @@ object HhfpsClient {
     private var autoLoadoutSent = false
     private var rangeRequested = false
     private var loadoutScreenOpened = false
+    private var refitOpened = false
     private var loadoutOpenTicks = 0
     private var loadoutAutoClosed = false
     private var autoLoadoutPendingAt = -1
@@ -212,10 +213,7 @@ object HhfpsClient {
     }
 
     fun register(modEventBus: IEventBus) {
-        modEventBus.addListener<RegisterKeyMappingsEvent> { event ->
-            MatchMenuKey.register(event)
-            com.hhfps.client.input.GunRefitKey.register(event)
-        }
+        modEventBus.addListener<RegisterKeyMappingsEvent> { event -> MatchMenuKey.register(event) }
         modEventBus.addListener<RegisterGuiLayersEvent> { event ->
             LoadingOverlayLayer.register(event)
             MatchHudLayer.register(event)
@@ -227,7 +225,6 @@ object HhfpsClient {
         }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {
             MatchMenuKey.onClientTick()
-            com.hhfps.client.input.GunRefitKey.onClientTick()
             onClientTick()
         }
         // Any disconnect drops in-match HUD state (it is only valid while connected to the match).

@@ -76,6 +76,13 @@ object RangeArena {
             level.setBlock(BlockPos(CX - 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
             level.setBlock(BlockPos(CX + 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
         }
+        // TaCZ gun smith table right behind the firing line: right-click it to mod your gun
+        if (net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(net.minecraft.resources.ResourceLocation.parse("tacz:gun_smith_table"))) {
+            val table = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("tacz:gun_smith_table"))
+            level.setBlock(BlockPos(CX + 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
+            level.setBlock(BlockPos(CX - 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
+        }
+
         // light the deck
         for (x in intArrayOf(-20, -12, 0, 12, 20)) {
             for (z in intArrayOf(CZ - 4, CZ + 12)) {

@@ -236,14 +236,20 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
                 )
                 y += 12
             }
+            val inMatch = ClientState.inMatch
+            val inWorld = Minecraft.getInstance().level != null
             btnRefit = R(attX + 10, y + 6, attW - 20, 24)
             fillButton(
                 g, font, btnRefit,
-                if (Minecraft.getInstance().level != null) "打开 TACZ 原版改枪台" else "进入靶场后可改枪",
+                when {
+                    inMatch -> "对局中禁止改枪"
+                    inWorld -> "打开 TACZ 原版改枪台"
+                    else -> "进入靶场后可改枪"
+                },
                 mouseX, mouseY,
-                if (Minecraft.getInstance().level != null) UiKit.ORANGE else 0xFF3A4048.toInt(),
+                if (inMatch) 0xFF5A3040.toInt() else if (inWorld) UiKit.ORANGE else 0xFF3A4048.toInt(),
             )
-            UiKit.smallLabel(g, font, "靶场/对局里也可以直接按 G 打开", attX + 10, y + 34, UiKit.FAINT)
+            UiKit.smallLabel(g, font, "靶场里也可以右键枪械工作台改装", attX + 10, y + 34, UiKit.FAINT)
             UiKit.smallLabel(g, font, "改完自动同步回配装，无需保存", attX + 10, y + 46, UiKit.FAINT)
             btnEnterRange = R(attX + 10, y + 60, attW - 20, 20)
             fillButton(g, font, btnEnterRange, "进入本地靶场", mouseX, mouseY, 0xFF2E7BE0.toInt())
@@ -359,6 +365,10 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             }
             if (btnRefit.contains(mx, my)) {
                 val mc = Minecraft.getInstance()
+                if (ClientState.inMatch) {
+                    msg("对局中禁止改枪／换配装")
+                    return true
+                }
                 if (mc.level != null && mc.player != null) {
                     val ok = com.hhfps.client.input.TaczRefitBridge.open(mc.player!!)
                     if (!ok) msg("请先手持一把 TACZ 枪械")

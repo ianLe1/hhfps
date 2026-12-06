@@ -37,45 +37,47 @@ object WeaponBarLayer {
 
         val w = g.guiWidth()
         val h = g.guiHeight()
-        val slotW = 74
-        val gap = 4
-        val totalW = slotW * 4 + gap * 3
-        val x0 = (w - totalW) / 2
-        val y0 = h - 46
+        val rowW = 138
+        val rowH = 26
+        val gap = 3
+        val totalH = rowH * 4 + gap * 3
+        val x = w - rowW - 8
+        val y0 = h - totalH - 10
 
-        g.fill(x0 - 6, y0 - 4, x0 + totalW + 6, y0 + 34, 0x66070A0E)
-        g.fill(x0 - 6, y0 - 4, x0 + totalW + 6, y0 - 3, 0x33FFFFFF)
+        g.fill(x - 5, y0 - 5, x + rowW + 5, y0 + totalH + 5, 0x55070A0E)
 
         for (i in 0 until 4) {
-            val x = x0 + i * (slotW + gap)
+            val y = y0 + i * (rowH + gap)
             val stack = if (i < 3) player.inventory.getItem(i) else ItemStack.EMPTY
             val selected = i == player.inventory.selected
             val specialId = if (i == 3) specialEquipped(player) else null
 
-            g.fill(x, y0, x + slotW, y0 + 30, if (selected) 0x55FF7A1A else 0x33080B10)
+            g.fill(x, y, x + rowW, y + rowH, if (selected) 0x66FF7A1A else 0x44101419)
             if (selected) {
-                g.fill(x, y0, x + slotW, y0 + 2, UiKitColor.ORANGE)
-                g.fill(x, y0 + 28, x + slotW, y0 + 30, UiKitColor.ORANGE)
+                g.fill(x, y, x + 3, y + rowH, 0xFFFF7A1A.toInt())
+                g.fill(x + rowW - 2, y, x + rowW, y + rowH, 0xFFFF7A1A.toInt())
             }
-            // slot index badge
-            g.drawString(mc.font, "${i + 1}", x + 3, y0 + 3, if (selected) 0xFFFFFFFF.toInt() else 0x889AA3AE.toInt(), false)
+
+            // slot number badge
+            g.drawString(mc.font, "${i + 1}", x + 6, y + 9, if (selected) 0xFFFFFFFF.toInt() else 0x889AA3AE.toInt(), false)
 
             when {
                 i < 3 && !stack.isEmpty -> {
-                    g.renderItem(stack, x + 4, y0 + 12)
-                    val name = stack.hoverName.string
-                    g.drawString(mc.font, name.take(9), x + 22, y0 + 15, if (selected) 0xFFFFFFFF.toInt() else 0xFFDDE2EA.toInt(), false)
+                    g.renderItem(stack, x + 16, y + 5)
+                    g.drawString(mc.font, stack.hoverName.string.take(10), x + 38, y + 4, 0xFFFFFFFF.toInt(), true)
+                    g.drawString(mc.font, SLOT_LABELS[i], x + 38, y + 15, 0x889AA3AE.toInt(), false)
                 }
                 i < 3 -> {
-                    g.drawString(mc.font, "空", x + 22, y0 + 15, 0x669AA3AE, false)
+                    g.drawString(mc.font, "空", x + 38, y + 9, 0x669AA3AE, false)
+                    g.drawString(mc.font, SLOT_LABELS[i], x + 38, y + 17, 0x559AA3AE, false)
                 }
                 else -> {
                     val label = specialId?.let { SpecialEquipment.displayNameOf(it) } ?: "未装备"
-                    g.drawString(mc.font, label.take(6), x + 6, y0 + 13, if (specialId != null) 0xFFFFD24C.toInt() else 0x669AA3AE, false)
+                    g.drawString(mc.font, label.take(8), x + 38, y + 4,
+                        if (specialId != null) 0xFFFFD24C.toInt() else 0x669AA3AE, false)
+                    g.drawString(mc.font, SLOT_LABELS[i], x + 38, y + 15, 0x889AA3AE.toInt(), false)
                 }
             }
-            // caption under the icon row
-            g.drawString(mc.font, SLOT_LABELS[i], x + 3, y0 + 22, 0x669AA3AE.toInt(), false)
         }
     }
 

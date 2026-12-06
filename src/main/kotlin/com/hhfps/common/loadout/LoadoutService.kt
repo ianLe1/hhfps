@@ -149,6 +149,9 @@ object LoadoutService {
      * Returns true when something changed.
      */
     fun syncFromInventory(player: ServerPlayer): Boolean {
+        // 局内禁止改枪: never absorb refit changes while the player's match is running
+        val live = com.hhfps.common.match.MatchManager.instanceOf(player)
+        if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) return false
         val inv = player.inventory
         fun specAt(index: Int): GunSpec? = TaczBridge.specOf(inv.getItem(index))
         var loadout = Loadout(
@@ -173,6 +176,12 @@ object LoadoutService {
 
     /** Handle a client-supplied code: validate, store, answer with the canonical state. */
     fun handleSetCode(player: ServerPlayer, code: String) {
+        val live = com.hhfps.common.match.MatchManager.instanceOf(player)
+        if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
+            sync(player, ok = false, message = "对局中禁止改枪／换配装")
+            HhfpsMod.LOGGER.info("loadout change rejected during live match: {}", player.gameProfile.name)
+            return
+        }
         if (code.isBlank()) {
             LoadoutStore.set(player, Loadout())
             sync(player, ok = true, message = "已清空配装")
