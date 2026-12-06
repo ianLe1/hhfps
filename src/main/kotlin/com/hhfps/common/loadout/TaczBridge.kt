@@ -48,6 +48,8 @@ object TaczBridge {
     /** Read gun id + attachments back out of an item stack (for syncing TaCZ-UI edits). */
     fun specOf(stack: ItemStack): GunSpec? = if (!available) null else runCatching { TaczImpl.specOf(stack) }.getOrNull()
 
+    fun refillGun(stack: ItemStack): Boolean = available && runCatching { TaczImpl.refillGun(stack) }.getOrDefault(false)
+
     fun buildAmmo(ammoId: String, count: Int): ItemStack? =
         if (!available) null else runCatching { TaczImpl.buildAmmo(ammoId, count) }.getOrNull()
 }

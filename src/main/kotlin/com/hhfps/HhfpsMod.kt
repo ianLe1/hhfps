@@ -65,14 +65,13 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             val svc = com.hhfps.common.equipment.SpecialEquipmentService
             val damage = svc.modifyDamage(
                 player,
-                svc.isExplosion(event.source),
-                svc.isBullet(event.source),
                 event.amount,
                 player.level().random.nextDouble(),
+                svc.isBullet(event.source),
             )
             if (damage <= 0f) {
                 event.isCanceled = true
-            } else if (svc.tryDefibrillator(player, damage)) {
+            } else if (svc.trySelfRevive(player, damage)) {
                 event.isCanceled = true
             } else {
                 event.amount = damage

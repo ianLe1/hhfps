@@ -178,7 +178,10 @@ class MatchInstance(
         val victimTeam = teamOf(victim) ?: return
         val killerTeam = killer?.let { teamOf(it) }
         deaths[victim.uuid] = (deaths[victim.uuid] ?: 0) + 1
-        if (killer != null && killer.uuid != victim.uuid) kills[killer.uuid] = (kills[killer.uuid] ?: 0) + 1
+        if (killer != null && killer.uuid != victim.uuid) {
+            kills[killer.uuid] = (kills[killer.uuid] ?: 0) + 1
+            com.hhfps.common.equipment.SpecialEquipmentService.onKill(killer)
+        }
         if (killer != null) sendKillFeed(killer.gameProfile.name, victim.gameProfile.name)
         if (killer != null && killerTeam != null && killerTeam !== victimTeam) {
             killerTeam.score++

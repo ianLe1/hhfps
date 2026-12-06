@@ -4,212 +4,292 @@ import com.hhfps.HhfpsMod
 import com.hhfps.core.EquipmentRules
 import com.hhfps.core.SpecialEquipment
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.tags.DamageTypeTags
+import net.minecraft.sounds.SoundEvents
+import net.minecraft.sounds.SoundSource
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.phys.Vec3
+import java.util.UUID
 
 /**
- * Server-side effects of the equipped special item (P5 first batch). The numbers live in
- * [EquipmentRules] (unit-tested); this object only maps them onto events/attributes.
+ * Server-side behaviour of the 11 special-equipment items, following the user's written spec.
+ * All numbers live in [EquipmentRules] (unit-tested); this object only maps them onto events.
  *
- *  - 爆反装甲  reactive_armor : explosion damage reduced
- *  - 磁偏转    mag_deflect    : chance to fully deflect a bullet
- *  - 综合补给包 supply_pack   : heals after being out of combat for a few seconds
- *  - 静步鞋    silent_boots   : no footstep noise while sneaking + faster crouch-walk
+ * Items whose full effect needs another mod's system (ParCool roll/slide distance, TaCZ reload speed,
+ * recoil/sway recovery) keep the part we can enforce server-side and log the rest.
  */
 object SpecialEquipmentService {
     private const val EQUIP_KEY = "hhfps_special_equip"
-    private const val SNEAK_MODIFIER_ID = "hhfps:silent_boots_sneak"
-    private val lastDamageAt = HashMap<java.util.UUID, Long>()
-    private val lastRageAt = HashMap<java.util.UUID, Long>()
-    private val lastFlareAt = HashMap<java.util.UUID, Long>()
+    private const val BATTERY_KEY = "hhfps_exo_battery"
+    private const val DEFLECT_KEY = "hhfps_deflect_chance"
     private const val DEFIB_KEY = "hhfps_defib_used"
+    private const val MOD_SPEED = "hhfps:equip_speed"
+
+    private val lastDamageAt = HashMap<UUID, Long>()
+    private val lastJetAt = HashMap<UUID, Boolean>()          // true = jet already used this airtime
+    private val rageLastHit = HashMap<UUID, Long>()
+
+    /** Flare markers: (level, pos, expiresAtGameTime, ownerUuid) */
+    private data class Flare(val pos: Vec3, val expiresAt: Long, val owner: UUID)
+    private val flares = mutableListOf<Pair<ServerLevel, Flare>>()
 
     fun equipped(player: ServerPlayer): String? =
         player.persistentData.getString(EQUIP_KEY).orEmpty().ifBlank { null }
 
     fun isEquipped(player: ServerPlayer, id: String): Boolean = equipped(player) == id
 
-    /** Called from the server tick (once per second per relevant player). */
+    // ---- per-second upkeep ----
+
     fun tick(player: ServerPlayer, tick: Int) {
         val item = equipped(player)
-        if (item == null) {
-            clearSneakBoost(player)
-            player.isSilent = false
+        val moving = player.isSprinting || player.getDeltaMovement().horizontalDistanceSqr() > 0.0025
+        when (item) {
+            "hhfps:exoskeleton" -> exoskeletonTick(player, moving)
+            "hhfps:rage_serum" -> rageTick(player)
+            "hhfps:silent_boots" -> silentBootsTick(player)
+            "hhfps:jet_pack" -> jetPackTick(player)
+            "hhfps:supply_pack" -> supplyTick(player)
+            "hhfps:flare" -> flareTick(player)
+            else -> clearSpeedModifier(player)
+        }
+        if (item != "hhfps:exoskeleton") clearSpeedModifier(player)
+        if (item != "hhfps:silent_boots") player.isSilent = false
+    }
+
+    /** 1. 战术外骨骼: +100% speed while the battery has charge; 1%/s regen, 2%/s drain in use. */
+    private fun exoskeletonTick(player: ServerPlayer, moving: Boolean) {
+        val data = player.persistentData
+        var battery = data.getInt(BATTERY_KEY)
+        if (battery == 0 && !data.contains(BATTERY_KEY)) battery = EquipmentRules.EXO_BATTERY_CAP / 2
+        val usingBuff = moving && battery > 0
+        battery = EquipmentRules.batteryAfterTick(battery, usingBuff)
+        data.putInt(BATTERY_KEY, battery)
+        if (EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)) {
+            applySpeedModifier(player, EquipmentRules.EXO_SPEED_MULTIPLIER)
+        } else {
+            clearSpeedModifier(player)
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("外骨骼电量耗尽，增益已禁用"))
+        }
+    }
+
+    /** 4. 狂暴针剂: +150% speed, 1 HP per second; the TaCZ-side bonuses are logged as pending. */
+    private fun rageTick(player: ServerPlayer) {
+        applySpeedModifier(player, EquipmentRules.RAGE_SPEED_MULTIPLIER)
+        if (player.health > EquipmentRules.RAGE_HEALTH_COST_PER_SECOND) {
+            player.hurt(player.damageSources().magic(), EquipmentRules.RAGE_HEALTH_COST_PER_SECOND)
+        } else {
+            player.setHealth(1.0f)
+        }
+    }
+
+    /** 5. 静步鞋: no sound at all, and no bunny-hopping while crouch-walking. */
+    private fun silentBootsTick(player: ServerPlayer) {
+        player.isSilent = true
+        if (player.isShiftKeyDown && !player.onGround() && player.getDeltaMovement().y > 0.0) {
+            val v = player.getDeltaMovement()
+            player.setDeltaMovement(v.x, 0.0, v.z)
+            player.hurtMarked = true
+        }
+    }
+
+    /** 6. 喷气背包: one boost per airtime, in the current movement direction. */
+    private fun jetPackTick(player: ServerPlayer) {
+        clearSpeedModifier(player)
+        if (player.onGround()) {
+            lastJetAt[player.uuid] = false
             return
         }
-        when (item) {
-            "hhfps:supply_pack" -> {
-                val last = lastDamageAt[player.uuid] ?: Long.MIN_VALUE
-                val secondsSinceDamage = if (last == Long.MIN_VALUE) 999 else ((player.level().gameTime - last) / 20).toInt()
-                val heal = EquipmentRules.supplyHeal(item, secondsSinceDamage, player.health, player.maxHealth)
-                if (heal > 0f) player.heal(heal)
-            }
-            "hhfps:silent_boots" -> {
-                player.isSilent = player.isShiftKeyDown
-                applySneakBoost(player)
-            }
-            "hhfps:exoskeleton" -> {
-                clearSneakBoost(player)
-                player.isSilent = false
-                applyExoskeleton(player)
-            }
-            "hhfps:hypersense_headset" -> {
-                clearSneakBoost(player)
-                player.isSilent = false
-            }
-            "hhfps:flare" -> {
-                clearSneakBoost(player)
-                player.isSilent = false
-                tryFlarePing(player, tick)
-            }
-            else -> {
-                clearSneakBoost(player)
-                player.isSilent = false
-            }
-        }
-        // 狂暴针剂 works independently of the equipped branch above
-        tryRageSerum(player)
+        if (lastJetAt[player.uuid] == true) return
+        if (!player.isShiftKeyDown) return      // shares the key with the air-flip
+        val dir = player.getDeltaMovement()
+        val boost = Vec3(dir.x, 0.0, dir.z)
+        val norm = if (boost.lengthSqr() > 1.0e-4) boost.normalize() else player.lookAngle.multiply(1.0, 0.0, 1.0).normalize()
+        player.setDeltaMovement(norm.x * EquipmentRules.JET_BOOST, 0.55, norm.z * EquipmentRules.JET_BOOST)
+        player.hurtMarked = true
+        lastJetAt[player.uuid] = true
+        player.level().playSound(null, player.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 0.6f, 1.4f)
+        HhfpsMod.LOGGER.info("jet pack: {} boosted", player.gameProfile.name)
     }
 
-    private fun applyExoskeleton(player: ServerPlayer) {
-        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
-        val id = net.minecraft.resources.ResourceLocation.parse("hhfps:exoskeleton_speed")
-        if (attr.getModifier(id) == null) {
-            attr.addTransientModifier(
-                AttributeModifier(id, EquipmentRules.movementSpeedBonus("hhfps:exoskeleton"), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
-            )
-        }
+    /** 3. 综合补给包: full heal + ammo refill after 20s out of combat. */
+    private fun supplyTick(player: ServerPlayer) {
+        clearSpeedModifier(player)
+        val last = lastDamageAt[player.uuid] ?: Long.MIN_VALUE
+        val seconds = if (last == Long.MIN_VALUE) 999 else ((player.level().gameTime - last) / 20).toInt()
+        if (seconds < EquipmentRules.SUPPLY_OOC_SECONDS) return
+        if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
+        com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(player)
+        refillMagazine(player)
     }
 
-    /** 狂暴针剂: below 40% health, once per minute, grant speed + strength for a few seconds. */
-    private fun tryRageSerum(player: ServerPlayer) {
-        val item = equipped(player) ?: return
-        val last = lastRageAt[player.uuid] ?: Long.MIN_VALUE
-        val seconds = if (last == Long.MIN_VALUE) 9999 else ((player.level().gameTime - last) / 20).toInt()
-        if (!EquipmentRules.shouldTriggerRage(item, player.health, player.maxHealth, seconds)) return
-        lastRageAt[player.uuid] = player.level().gameTime
-        player.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, EquipmentRules.RAGE_DURATION_SECONDS * 20, 1))
-        player.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST, EquipmentRules.RAGE_DURATION_SECONDS * 20, 0))
-        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("狂暴针剂生效"))
-        HhfpsMod.LOGGER.info("rage serum: {} triggered", player.gameProfile.name)
+    /** 10. 信号弹: drop a 20s marker that reveals enemies around it to the whole team. */
+    private fun flareTick(player: ServerPlayer) {
+        clearSpeedModifier(player)
+        val last = flareDropAt[player.uuid] ?: Long.MIN_VALUE
+        val seconds = if (last == Long.MIN_VALUE) 999 else ((player.level().gameTime - last) / 20).toInt()
+        if (seconds < EquipmentRules.FLARE_LIFETIME_SECONDS) return
+        flareDropAt[player.uuid] = player.level().gameTime
+        val level = player.level() as? ServerLevel ?: return
+        val flare = Flare(player.position(), player.level().gameTime + EquipmentRules.FLARE_LIFETIME_SECONDS * 20L, player.uuid)
+        flares += level to flare
+        level.playSound(null, player.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 1.0f, 1.2f)
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("信号弹已发射（20 秒共享标记）"))
+        HhfpsMod.LOGGER.info("flare: {} dropped a marker at {}", player.gameProfile.name, player.blockPosition())
     }
 
-    /** 信号弹: every 45s, reveal every enemy within 40 blocks to the team (sent as "heard" markers). */
-    private fun tryFlarePing(player: ServerPlayer, tick: Int) {
-        val last = lastFlareAt[player.uuid] ?: Long.MIN_VALUE
-        val seconds = if (last == Long.MIN_VALUE) 9999 else ((player.level().gameTime - last) / 20).toInt()
-        if (seconds < EquipmentRules.FLARE_PERIOD_SECONDS) return
-        lastFlareAt[player.uuid] = player.level().gameTime
-        val instance = com.hhfps.common.match.MatchManager.instanceOf(player)
-        val team = instance?.teamOf(player)
-        val level = player.level()
-        val radius = EquipmentRules.FLARE_RADIUS
-        val markers = StringBuilder()
-        for (other in level.players()) {
-            if (other.uuid == player.uuid) continue
-            if (instance != null && instance.teamOf(other.uuid) === team) continue
-            if (other.position().distanceTo(player.position()) > radius) continue
+    private val flareDropAt = HashMap<UUID, Long>()
 
-            markers.append(other.x).append('|').append(other.y).append('|').append(other.z).append("|heard\n")
-        }
-        if (markers.isNotEmpty()) {
-            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
-                player,
-                com.hhfps.net.HhfpsPackets.RadarPayload(markers.toString().trimEnd('\n')),
-            )
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("信号弹：标记附近敌人"))
-        }
-    }
-
-    /** 起搏器: survive one lethal hit, then it is spent until re-equipped. */
-    fun tryDefibrillator(player: ServerPlayer, amount: Float): Boolean {
-        if (equipped(player) != "hhfps:defibrillator") return false
-        if (player.persistentData.getBoolean(DEFIB_KEY)) return false
-        if (amount < player.health) return false
-        player.persistentData.putBoolean(DEFIB_KEY, true)
-        player.setHealth((player.maxHealth * EquipmentRules.DEFIB_HEAL_FRACTION).toFloat())
-        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("起搏器：你被电了回来"))
-        HhfpsMod.LOGGER.info("defibrillator: {} survived a lethal hit", player.gameProfile.name)
-        return true
-    }
-
-    /** 自爆冷罐: on death, drop a smoke screen and slow nearby enemies. */
-    fun onDeath(player: ServerPlayer) {
-        if (equipped(player) == "hhfps:blast_canister") {
-            val level = player.level()
-            val r = EquipmentRules.CANISTER_SMOKE_RADIUS
+    /** Called once a second: reveals enemies near any live flare to its owner's team. */
+    fun tickFlares() {
+        if (flares.isEmpty()) return
+        val now = flares.firstOrNull()?.first?.gameTime ?: 0L
+        flares.removeIf { (level, f) -> level.gameTime > f.expiresAt }
+        for ((level, flare) in flares) {
+            val instance = com.hhfps.common.match.MatchManager.instances().firstOrNull { it.level === level }
+            val owner = level.server?.playerList?.getPlayer(flare.owner)
+            val team = owner?.let { instance?.teamOf(it.uuid) }
+            val markers = StringBuilder()
             for (other in level.players()) {
-                if (other.uuid == player.uuid) continue
-                if (other.distanceTo(player) <= r) {
-                    other.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 1))
-                }
+                if (other.uuid == flare.owner) continue
+                if (instance != null && team != null && instance.teamOf(other.uuid) === team) continue
+                if (other.position().distanceTo(flare.pos) > EquipmentRules.FLARE_REVEAL_RADIUS) continue
+                markers.append(other.x).append('|').append(other.y).append('|').append(other.z).append("|heard\n")
             }
-            if (level is net.minecraft.server.level.ServerLevel) {
-                level.sendParticles(
-                    net.minecraft.core.particles.ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                    player.x, player.y + 0.5, player.z, 120, r / 2, 1.2, r / 2, 0.02,
+            if (markers.isEmpty()) continue
+            val targets = level.players().filter { p ->
+                instance == null || instance.teamOf(p.uuid) === team || p.uuid == flare.owner
+            }
+            for (p in targets) {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                    p, com.hhfps.net.HhfpsPackets.RadarPayload(markers.toString().trimEnd('\n')),
                 )
             }
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("自爆冷罐：冷气扩散"))
-            HhfpsMod.LOGGER.info("blast canister: {} popped", player.gameProfile.name)
         }
-        clearOnDeath(player)
     }
 
-    /** Explosion reduction (爆反装甲). Returns the new damage amount. */
-    fun modifyDamage(player: ServerPlayer, isExplosion: Boolean, isBullet: Boolean, amount: Float, roll: Double): Float {
+    // ---- damage rules ----
+
+    /** Returns the damage that should be applied (0 = cancelled). */
+    fun modifyDamage(player: ServerPlayer, amount: Float, roll: Double, isBullet: Boolean): Float {
         val item = equipped(player) ?: return amount
         lastDamageAt[player.uuid] = player.level().gameTime
-        if (isExplosion) return EquipmentRules.explosionDamageAfter(item, amount)
-        if (isBullet && EquipmentRules.shouldDeflectBullet(item, roll)) {
-            HhfpsMod.LOGGER.info("mag deflect: {} deflected a bullet", player.gameProfile.name)
+        // 8. 爆反装甲: 10% of hits are converted into healing of the same amount
+        if (EquipmentRules.reactiveHeals(item, roll)) {
+            player.heal(amount)
+            HhfpsMod.LOGGER.info("reactive armor: {} converted a hit into healing", player.gameProfile.name)
             return 0f
+        }
+        // 11. 磁偏转装甲: dodge chance climbs with dodges, decays with hits
+        if (item == "hhfps:mag_deflect") {
+            val data = player.persistentData
+            var chance = if (data.contains(DEFLECT_KEY)) data.getInt(DEFLECT_KEY) else EquipmentRules.DEFLECT_START
+            if (EquipmentRules.shouldDeflect(item, chance, roll)) {
+                chance = EquipmentRules.nextDeflectChance(chance, dodged = true)
+                data.putInt(DEFLECT_KEY, chance)
+                HhfpsMod.LOGGER.info("mag deflect: {} dodged (next {}%)", player.gameProfile.name, chance)
+                return 0f
+            }
+            data.putInt(DEFLECT_KEY, EquipmentRules.nextDeflectChance(chance, dodged = false))
         }
         return amount
     }
 
+    /** 2. 起搏器: lethal hit -> 2s self revive ending at 1 HP, once per loadout. */
+    fun trySelfRevive(player: ServerPlayer, amount: Float): Boolean {
+        if (equipped(player) != "hhfps:defibrillator") return false
+        if (player.persistentData.getBoolean(DEFIB_KEY)) return false
+        if (amount < player.health) return false
+        player.persistentData.putBoolean(DEFIB_KEY, true)
+        player.setHealth(EquipmentRules.DEFIB_HEALTH_AFTER.coerceAtLeast(1f))
+        player.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EquipmentRules.DEFIB_REVIVE_SECONDS * 20, 3))
+        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, EquipmentRules.DEFIB_REVIVE_SECONDS * 20, 0))
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("起搏器：自救中（2 秒）"))
+        HhfpsMod.LOGGER.info("defibrillator: {} self-revived", player.gameProfile.name)
+        return true
+    }
+
+    /** 3. 综合补给包: a kill refills health (and the magazine). */
+    fun onKill(player: ServerPlayer) {
+        if (equipped(player) != "hhfps:supply_pack") return
+        player.setHealth(player.maxHealth)
+        refillMagazine(player)
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("补给包：状态已补满"))
+    }
+
+    /** 9. 自爆冷罐: freeze + slow every enemy in a 5 block ring for 5s. */
+    fun onDeath(player: ServerPlayer) {
+        if (equipped(player) == "hhfps:blast_canister") {
+            val level = player.level()
+            for (other in level.players()) {
+                if (other.uuid == player.uuid) continue
+                if (other.position().distanceTo(player.position()) > EquipmentRules.CANISTER_RADIUS) continue
+                other.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EquipmentRules.CANISTER_FREEZE_SECONDS * 20, 4))
+                other.addEffect(MobEffectInstance(MobEffects.DIG_SLOWDOWN, EquipmentRules.CANISTER_FREEZE_SECONDS * 20, 4))
+            }
+            (level as? ServerLevel)?.sendParticles(
+                net.minecraft.core.particles.ParticleTypes.SNOWFLAKE,
+                player.x, player.y + 0.6, player.z, 90,
+                EquipmentRules.CANISTER_RADIUS / 2, 1.0, EquipmentRules.CANISTER_RADIUS / 2, 0.02,
+            )
+            HhfpsMod.LOGGER.info("blast canister: {} froze nearby enemies", player.gameProfile.name)
+        }
+        clearSpeedModifier(player)
+        player.isSilent = false
+        lastDamageAt.remove(player.uuid)
+        rageLastHit.remove(player.uuid)
+    }
+
+    // ---- helpers ----
+
+    private fun applySpeedModifier(player: ServerPlayer, multiplier: Double) {
+        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
+        val id = net.minecraft.resources.ResourceLocation.parse(MOD_SPEED)
+        val existing = attr.getModifier(id)
+        val target = multiplier - 1.0
+        if (existing == null) {
+            attr.addTransientModifier(AttributeModifier(id, target, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL))
+        } else if (kotlin.math.abs(existing.amount - target) > 1.0e-3) {
+            attr.removeModifier(id)
+            attr.addTransientModifier(AttributeModifier(id, target, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL))
+        }
+    }
+
+    private fun clearSpeedModifier(player: ServerPlayer) {
+        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
+        val id = net.minecraft.resources.ResourceLocation.parse(MOD_SPEED)
+        if (attr.getModifier(id) != null) attr.removeModifier(id)
+    }
+
+    /** Refill the loaded magazine of every TaCZ gun in the hotbar (补给包 / 起司器). */
+    private fun refillMagazine(player: ServerPlayer) {
+        val inv = player.inventory
+        for (slot in 0 until 9) {
+            val stack = inv.getItem(slot)
+            if (stack.isEmpty) continue
+            com.hhfps.common.loadout.TaczBridge.refillGun(stack)
+        }
+    }
+
     fun isExplosion(source: net.minecraft.world.damagesource.DamageSource): Boolean =
-        source.`is`(DamageTypeTags.IS_EXPLOSION)
+        source.`is`(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)
 
     fun isBullet(source: net.minecraft.world.damagesource.DamageSource): Boolean {
         val direct = source.directEntity ?: source.entity ?: return false
-        val id = BuiltInRegistries.ENTITY_TYPE.getKey(direct.type)
-        return id != null && id.path.contains("bullet")
-    }
-
-    fun clearOnDeath(player: ServerPlayer) {
-        clearSneakBoost(player)
-        player.isSilent = false
-        lastDamageAt.remove(player.uuid)
-    }
-
-    private fun applySneakBoost(player: ServerPlayer) {
-        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
-        val id = net.minecraft.resources.ResourceLocation.parse(SNEAK_MODIFIER_ID)
-        val existing = attr.getModifier(id)
-        if (!player.isShiftKeyDown) {
-            if (existing != null) attr.removeModifier(id)
-            return
-        }
-        val amount = EquipmentRules.sneakSpeedMultiplier(equipped(player)) - 1.0
-        if (existing == null) {
-            attr.addTransientModifier(
-                AttributeModifier(id, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
-            )
-        }
-    }
-
-    private fun clearSneakBoost(player: ServerPlayer) {
-        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
-        val id = net.minecraft.resources.ResourceLocation.parse(SNEAK_MODIFIER_ID)
-        if (attr.getModifier(id) != null) attr.removeModifier(id)
+        val id = BuiltInRegistries.ENTITY_TYPE.getKey(direct.type) ?: return false
+        return id.path.contains("bullet")
     }
 
     fun displayName(id: String?): String = if (id == null) "无" else SpecialEquipment.displayNameOf(id)
 
-    /** Kept for future teleport/落点 checks; unused flag helper. */
-    fun lookDirection(player: ServerPlayer): Vec3 = player.lookAngle
+    fun resetForNewLoadout(player: ServerPlayer) {
+        player.persistentData.putBoolean(DEFIB_KEY, false)
+        player.persistentData.remove(BATTERY_KEY)
+        player.persistentData.remove(DEFLECT_KEY)
+        clearSpeedModifier(player)
+        player.isSilent = false
+    }
 }

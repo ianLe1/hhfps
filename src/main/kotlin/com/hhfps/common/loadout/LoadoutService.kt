@@ -112,7 +112,7 @@ object LoadoutService {
             }
         }
         val special = clean.special
-        player.persistentData.putBoolean("hhfps_defib_used", false)
+        com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
         if (special.isNotBlank()) {
             player.persistentData.putString("hhfps_special_equip", special)
         } else {

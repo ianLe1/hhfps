@@ -140,6 +140,17 @@ internal object TaczImpl {
         "extended_mag" to com.tacz.guns.api.item.attachment.AttachmentType.EXTENDED_MAG,
     )
 
+    /** Refill the magazine of a gun stack (used by 综合补给包 / 起搏器 style effects). */
+    fun refillGun(stack: ItemStack): Boolean {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return false
+        val gunId = gun.getGunId(stack) ?: return false
+        val index = com.tacz.guns.api.TimelessAPI.getCommonGunIndex(gunId).orElse(null) ?: return false
+        val magSize = index.gunData.ammoAmount
+        if (magSize <= 0) return false
+        gun.setCurrentAmmoCount(stack, magSize)
+        return true
+    }
+
     fun buildAmmo(ammoId: String, count: Int): ItemStack? {
         val rl = ResourceLocation.tryParse(ammoId) ?: return null
         return com.tacz.guns.api.item.builder.AmmoItemBuilder.create()

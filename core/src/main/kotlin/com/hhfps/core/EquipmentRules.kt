@@ -1,67 +1,77 @@
 package com.hhfps.core
 
 /**
- * Numeric rules for the first batch of special equipment (P5). Pure functions so the balance is
- * unit-testable and the mod side only wires them to events.
+ * Numeric rules for the 11 special-equipment items, exactly as specified by the user.
+ * Pure functions so the balance stays unit-testable; the mod side only wires them to events.
  */
 object EquipmentRules {
-    /** 爆反装甲: fraction of explosion damage removed. */
-    const val EXPLOSION_REDUCTION = 0.55
+    // ---- 1. 战术外骨骼 exoskeleton: +100% speed, stamina(100ml) <-> battery (cap 5x), +1%/s regen
+    const val EXO_SPEED_MULTIPLIER = 2.0
+    const val EXO_STAMINA_MAX_ML = 100
+    const val EXO_BATTERY_CAP = EXO_STAMINA_MAX_ML * 5      // 500
+    const val EXO_REGEN_PERCENT_PER_SECOND = 1.0            // of the cap
+    const val EXO_DRAIN_PERCENT_PER_SECOND = 2.0            // while the bonus is being used
 
-    /** 磁偏转: chance a bullet is deflected (no damage). */
+    // ---- 2. 起搏器 defibrillator: self-revive takes 2s and ends with 1 HP
+    const val DEFIB_REVIVE_SECONDS = 2
+    const val DEFIB_HEALTH_AFTER = 1.0f
+
+    // ---- 3. 综合补给包 supply_pack: kill => full heal; 20s out of combat => full heal + ammo
+    const val SUPPLY_OOC_SECONDS = 20
+
+    // ---- 4. 狂暴针剂 rage_serum: +150% speed, -1 HP/s
+    const val RAGE_SPEED_MULTIPLIER = 2.5
+    const val RAGE_HEALTH_COST_PER_SECOND = 1.0f
+
+    // ---- 6. 喷气背包 jet_pack
+    const val JET_BOOST = 0.75
+
+    // ---- 7. 超感耳机 hypersense_headset: every noise the ears can reach
+    const val HYPERSENSE_REVEAL_DISTANCE = 60.0
+    const val HYPERSENSE_SOUND_MEMORY_SECONDS = 8
+
+    // ---- 8. 爆反装甲 reactive_armor: 10% chance to convert the hit into healing
+    const val REACTIVE_HEAL_CHANCE = 0.10
+
+    // ---- 9. 自爆冷罐 blast_canister: 5 block freeze ring, enemies frozen+slowed for 5s
+    const val CANISTER_RADIUS = 5.0
+    const val CANISTER_FREEZE_SECONDS = 5
+
+    // ---- 10. 信号弹 flare: 20s marker, shares nearby enemies with the team
+    const val FLARE_LIFETIME_SECONDS = 20
+    const val FLARE_REVEAL_RADIUS = 12.0
+
+    // ---- 11. 磁偏转装甲 mag_deflect: dodge starts 50%, +10 per dodge, -10 per hit, 1..99
+    const val DEFLECT_START = 50
+    const val DEFLECT_STEP = 10
+    const val DEFLECT_MIN = 1
+    const val DEFLECT_MAX = 99
+
+    /** Generic chance helper kept for callers that only need a roll test. */
     const val DEFLECT_CHANCE = 0.15
 
-    /** 综合补给包: health restored per second while out of combat. */
-    const val SUPPLY_HEAL_PER_SECOND = 1.0f
-
-    /** 综合补给包: seconds after taking damage before healing resumes. */
-    const val SUPPLY_COMBAT_COOLDOWN_SECONDS = 5
-
-    /** 静步鞋: sneaking speed multiplier (and no footstep noise at all). */
-    const val SILENT_SNEAK_SPEED_MULTIPLIER = 1.35
-
-    fun explosionDamageAfter(equipped: String?, raw: Float): Float {
-        if (equipped != "hhfps:reactive_armor") return raw
-        return raw * (1.0 - EXPLOSION_REDUCTION).toFloat()
-    }
-
-    /** `roll` is a 0..1 random value; true means the bullet is deflected. */
-    fun shouldDeflectBullet(equipped: String?, roll: Double): Boolean =
-        equipped == "hhfps:mag_deflect" && roll < DEFLECT_CHANCE
-
-    fun supplyHeal(equipped: String?, secondsSinceDamage: Int, currentHealth: Float, maxHealth: Float): Float {
-        if (equipped != "hhfps:supply_pack") return 0f
-        if (secondsSinceDamage < SUPPLY_COMBAT_COOLDOWN_SECONDS) return 0f
-        if (currentHealth >= maxHealth) return 0f
-        return SUPPLY_HEAL_PER_SECOND.coerceAtMost(maxHealth - currentHealth)
-    }
-
-    /** 外骨骼: extra movement speed (fraction) and fall-damage immunity. */
-    const val EXOSKELETON_SPEED_BONUS = 0.15
-
-    /** 起搏器: health fraction restored when it self-revives. */
-    const val DEFIB_HEAL_FRACTION = 0.4
-
-    /** 狂暴针剂: triggers below this health fraction, once per cooldown. */
-    const val RAGE_HEALTH_THRESHOLD = 0.4f
-    const val RAGE_COOLDOWN_SECONDS = 60
-    const val RAGE_DURATION_SECONDS = 5
-
-    /** 超感耳机: wider/longer sound radar. */
-    const val HYPERSENSE_SOUND_MEMORY_SECONDS = 8
-    const val HYPERSENSE_REVEAL_DISTANCE = 140.0
-
-    /** 自爆冷罐: smoke radius on death. */
-    const val CANISTER_SMOKE_RADIUS = 5.0
-
-    /** 信号弹: period and radius of the automatic team-wide flare ping. */
-    const val FLARE_PERIOD_SECONDS = 45
-    const val FLARE_RADIUS = 40.0
+    /** 静步鞋: no sound at all; cannot bunny-hop while crouch-walking. */
+    const val SILENT_SNEAK_SPEED_MULTIPLIER = 1.0
 
     fun hasFallImmunity(equipped: String?): Boolean = equipped == "hhfps:exoskeleton"
 
-    fun movementSpeedBonus(equipped: String?): Double =
-        if (equipped == "hhfps:exoskeleton") EXOSKELETON_SPEED_BONUS else 0.0
+    fun movementSpeedMultiplier(equipped: String?): Double = when (equipped) {
+        "hhfps:exoskeleton" -> EXO_SPEED_MULTIPLIER
+        "hhfps:rage_serum" -> RAGE_SPEED_MULTIPLIER
+        else -> 1.0
+    }
+
+    fun movementSpeedBonus(equipped: String?): Double = movementSpeedMultiplier(equipped) - 1.0
+
+    /** 外骨骼 speed bonus only applies while the battery still has charge. */
+    fun exoskeletonActive(equipped: String?, battery: Int): Boolean =
+        equipped == "hhfps:exoskeleton" && battery > 0
+
+    fun batteryAfterTick(battery: Int, usingBuff: Boolean): Int {
+        val deltaPercent = if (usingBuff) EXO_DRAIN_PERCENT_PER_SECOND else EXO_REGEN_PERCENT_PER_SECOND
+        val delta = (EXO_BATTERY_CAP * deltaPercent / 100.0).toInt().coerceAtLeast(1)
+        return (if (usingBuff) battery - delta else battery + delta).coerceIn(0, EXO_BATTERY_CAP)
+    }
 
     fun soundMemorySeconds(equipped: String?): Int =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_SOUND_MEMORY_SECONDS else RadarRules.SOUND_MEMORY_SECONDS
@@ -69,10 +79,33 @@ object EquipmentRules {
     fun revealDistance(equipped: String?): Double =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_REVEAL_DISTANCE else RadarRules.MAX_REVEAL_DISTANCE
 
-    fun shouldTriggerRage(equipped: String?, health: Float, maxHealth: Float, secondsSinceLastRage: Int): Boolean =
-        equipped == "hhfps:rage_serum" && maxHealth > 0f &&
-            health / maxHealth <= RAGE_HEALTH_THRESHOLD && secondsSinceLastRage >= RAGE_COOLDOWN_SECONDS
+    /** 爆反装甲: 10% of incoming hits are converted into healing instead. */
+    fun reactiveHeals(equipped: String?, roll: Double): Boolean =
+        equipped == "hhfps:reactive_armor" && roll < REACTIVE_HEAL_CHANCE
+
+    /** 磁偏转装甲: chance evolves after every hit / dodge. */
+    fun nextDeflectChance(current: Int, dodged: Boolean): Int {
+        val next = if (dodged) current + DEFLECT_STEP else current - DEFLECT_STEP
+        return next.coerceIn(DEFLECT_MIN, DEFLECT_MAX)
+    }
+
+    fun shouldDeflect(equipped: String?, chancePercent: Int, roll: Double): Boolean =
+        equipped == "hhfps:mag_deflect" && roll * 100.0 < chancePercent.coerceIn(DEFLECT_MIN, DEFLECT_MAX)
 
     fun sneakSpeedMultiplier(equipped: String?): Double =
         if (equipped == "hhfps:silent_boots") SILENT_SNEAK_SPEED_MULTIPLIER else 1.0
+
+    /** Kept for callers that still want the old boolean helpers. */
+    fun explosionDamageAfter(equipped: String?, raw: Float): Float = raw
+
+    fun shouldDeflectBullet(equipped: String?, roll: Double): Boolean = shouldDeflect(equipped, DEFLECT_START, roll)
+
+    fun supplyHeal(equipped: String?, secondsSinceDamage: Int, currentHealth: Float, maxHealth: Float): Float {
+        if (equipped != "hhfps:supply_pack") return 0f
+        if (secondsSinceDamage < SUPPLY_OOC_SECONDS) return 0f
+        return (maxHealth - currentHealth).coerceAtLeast(0f)
+    }
+
+    fun shouldTriggerRage(equipped: String?, health: Float, maxHealth: Float, secondsSinceLastRage: Int): Boolean =
+        equipped == "hhfps:rage_serum" && health > RAGE_HEALTH_COST_PER_SECOND
 }
