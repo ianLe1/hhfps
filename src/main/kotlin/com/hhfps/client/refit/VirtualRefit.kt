@@ -80,7 +80,18 @@ object VirtualRefit {
     }
 
     /** Open TaCZ's refit screen for the loadout's slot, purely client side. */
-    fun open(slot: String, gunId: String, attachments: Map<String, String>): Boolean {
+    fun open(slot: String, gunId: String, startAttachments: Map<String, String>): Boolean {
+        // the saved per-gun configuration is the fallback: the refit screen must never open empty
+        // just because the loadout copy lost its attachments somewhere along the way
+        val attachments = if (startAttachments.isEmpty()) {
+            val remembered = com.hhfps.client.loadout.GunPresetStore.attachmentsOf(gunId)
+            if (remembered.isNotEmpty()) {
+                com.hhfps.HhfpsMod.LOGGER.info("refit: slot {} had no attachments, restoring {} remembered ones", slot, remembered.size)
+            }
+            remembered
+        } else {
+            startAttachments
+        }
         // only ids TaCZ actually knows may be written into the stack, otherwise the whole build fails
         val safe = attachments.filter { (_, id) ->
             runCatching { com.hhfps.common.loadout.TaczBridge.isAttachment(id) }.getOrDefault(false)
