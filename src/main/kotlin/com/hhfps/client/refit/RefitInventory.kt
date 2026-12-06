@@ -51,7 +51,16 @@ class RefitInventory(
 
     override fun setItem(slot: Int, stack: ItemStack) {
         if (slot == gunSlot) {
-            gunStack = stack
+            // TaCZ's unload path writes the removed attachment here; keep the gun in place
+            val isGun = !stack.isEmpty && com.tacz.guns.api.item.IGun.getIGunOrNull(stack) != null
+            if (isGun || stack.isEmpty) {
+                if (!stack.isEmpty) gunStack = stack
+            } else {
+                com.hhfps.HhfpsMod.LOGGER.info(
+                    "refit inventory: ignored non-gun write into the gun slot ({})",
+                    net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.item),
+                )
+            }
             return
         }
         if (slot < HOTBAR) return

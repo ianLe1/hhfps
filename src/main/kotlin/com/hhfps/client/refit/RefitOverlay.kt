@@ -46,7 +46,7 @@ object RefitOverlay {
         renameTarget = null
         val gun = RefitSession.currentGunId() ?: return
         val prefix = GunPresetStore.shortGunName(gun)
-        buffer = StringBuilder("$prefix 方案${GunPresetStore.gunCodeNames().count { it.startsWith(prefix) } + 1}")
+        buffer = StringBuilder("$prefix 方案${GunPresetStore.gunCodeNames(gun).size + 1}")
         mode = Mode.SAVE
     }
 
@@ -148,17 +148,18 @@ object RefitOverlay {
 
         // LOAD: every saved scheme, per-gun ones first
         val gunId = RefitSession.currentGunId() ?: ""
-        val all = GunPresetStore.allGunCodes().map { (name, code) ->
-            val decoded = GunCodec.decode(code)
-            val gid = (decoded as? GunCodec.Result)?.gunId ?: ""
-            Triple(name, code, gid)
-        }.sortedBy { if (it.third == gunId) 0 else 1 }
+        // strictly per weapon: only this gun's own schemes are listed
+        val all = GunPresetStore.gunCodesOf(gunId).map { (name, code) -> Triple(name, code, gunId) }
+        g.drawString(
+            font, "${GunPresetStore.shortGunName(gunId)} 的方案（共 ${all.size} 个）",
+            x + 12, y + 22, 0x88FFFFFF.toInt(), false,
+        )
         if (all.isEmpty()) {
-            g.drawString(font, "还没有保存过方案", x + 12, y + 40, 0x889AA3AE.toInt(), false)
+            g.drawString(font, "这把枪还没有方案，先点「保存方案」", x + 12, y + 44, 0x889AA3AE.toInt(), false)
         } else {
             val rowH = 26
             val visible = 6
-            val top = y + 30
+            val top = y + 38
             val maxScroll = (all.size - visible).coerceAtLeast(0)
             listScroll = listScroll.coerceIn(0, maxScroll)
             all.drop(listScroll).take(visible).forEachIndexed { i, (name, code, gid) ->
@@ -234,11 +235,11 @@ object RefitOverlay {
         when {
             renaming -> {
                 val target = renameTarget
-                val renamed = if (target != null) GunPresetStore.renameGunCode(target, name) else null
+                val renamed = if (target != null) GunPresetStore.renameGunCode(gunId, target, name) else null
                 if (renamed != null) note("已重命名为 $renamed") else note("重命名失败")
             }
             else -> {
-                GunPresetStore.saveGunCode(name, GunCodec.encode(gunId, RefitSession.currentAttachments()))
+                GunPresetStore.saveGunCode(gunId, name, GunCodec.encode(gunId, RefitSession.currentAttachments()))
                 note("已保存方案：${name.ifBlank { "未命名" }}")
             }
         }
@@ -264,7 +265,7 @@ object RefitOverlay {
                 val action = key.substringBefore('|')
                 val name = key.substringAfter('|')
                 when (action) {
-                    "load" -> GunPresetStore.gunCode(name)?.let { applyCode(it, name) }
+                    "load" -> GunPresetStore.gunCode(RefitSession.currentGunId() ?: "", name)?.let { applyCode(it, name) }
                     "rename" -> {
                         renameTarget = name
                         renaming = true
@@ -272,7 +273,7 @@ object RefitOverlay {
                         mode = Mode.SAVE
                     }
                     "delete" -> {
-                        GunPresetStore.removeGunCode(name)
+                        GunPresetStore.removeGunCode(RefitSession.currentGunId() ?: "", name)
                         note("已删除方案 $name")
                     }
                 }
@@ -308,13 +309,6 @@ object RefitOverlay {
         return true
     }
 
-    private fun savedPresetsFor(gunId: String): List<Pair<String, String>> =
-        GunPresetStore.gunCodeNames().mapNotNull { name ->
-            val code = GunPresetStore.gunCode(name) ?: return@mapNotNull null
-            val decoded = GunCodec.decode(code)
-            if (decoded is GunCodec.Result && decoded.gunId == gunId) name to code else null
-        }
-
     private fun applyCode(code: String, label: String) {
         when (val decoded = GunCodec.decode(code)) {
             is GunCodec.Result -> {
@@ -337,8 +331,12 @@ object RefitOverlay {
     /** Called when the refit screen closes so the loadout ends up with what was built there. */
     fun flushToLoadout(slotKey: String, attachments: Map<String, String>) {
         if (slotKey.isBlank()) return
+        // drop ids TaCZ does not know: the server would strip them anyway and the gun would look reset
+        val safe = attachments.filter { (_, id) ->
+            runCatching { com.hhfps.common.loadout.TaczBridge.isAttachment(id) }.getOrDefault(false)
+        }
         val before = LoadoutController.loadout.gunOf(slotKey)?.attachments ?: emptyMap()
-        attachments.forEach { (type, id) -> if (before[type] != id) LoadoutController.setAttachment(slotKey, type, id) }
-        before.keys.filter { it !in attachments.keys }.forEach { LoadoutController.setAttachment(slotKey, it, null) }
+        safe.forEach { (type, id) -> if (before[type] != id) LoadoutController.setAttachment(slotKey, type, id) }
+        before.keys.filter { it !in safe.keys }.forEach { LoadoutController.setAttachment(slotKey, it, null) }
     }
 }

@@ -81,15 +81,27 @@ object VirtualRefit {
 
     /** Open TaCZ's refit screen for the loadout's slot, purely client side. */
     fun open(slot: String, gunId: String, attachments: Map<String, String>): Boolean {
-        val built = com.hhfps.common.loadout.TaczBridge.buildGunLoose(GunSpec(gunId, attachments))
-            ?: com.hhfps.common.loadout.TaczBridge.buildGun(GunSpec(gunId, attachments))
-        if (built == null) return false
+        // only ids TaCZ actually knows may be written into the stack, otherwise the whole build fails
+        val safe = attachments.filter { (_, id) ->
+            runCatching { com.hhfps.common.loadout.TaczBridge.isAttachment(id) }.getOrDefault(false)
+        }
+        var built = com.hhfps.common.loadout.TaczBridge.buildGunLoose(GunSpec(gunId, safe))
+            ?: com.hhfps.common.loadout.TaczBridge.buildGun(GunSpec(gunId, safe))
+        if (built == null && safe.isNotEmpty()) {
+            com.hhfps.HhfpsMod.LOGGER.warn("virtual refit: {} rejected its attachments {}, retrying bare", gunId, safe)
+            built = com.hhfps.common.loadout.TaczBridge.buildGunLoose(GunSpec(gunId, emptyMap()))
+                ?: com.hhfps.common.loadout.TaczBridge.buildGun(GunSpec(gunId, emptyMap()))
+        }
+        if (built == null) {
+            com.hhfps.HhfpsMod.LOGGER.warn("virtual refit: cannot build {} (TaCZ data missing)", gunId)
+            return false
+        }
         active = true
         stack = built
-        com.hhfps.client.refit.RefitSession.beginWith(built, 0, gunId, attachments)
+        com.hhfps.client.refit.RefitSession.beginWith(built, 0, gunId, safe)
         com.hhfps.client.refit.RefitSession.beginContext(slot, Minecraft.getInstance().screen)
         slotKey = slot
-        applied = GunSpec(gunId, attachments)
+        applied = GunSpec(gunId, safe)
         pendingRefitInvSlot = -1
         pendingUnloadType = null
         net.minecraft.client.Minecraft.getInstance().setScreen(com.tacz.guns.client.gui.GunRefitScreen())
@@ -121,8 +133,13 @@ object VirtualRefit {
         pendingUnloadType?.let { type ->
             val enum = com.hhfps.common.loadout.TaczImpl.ATTACHMENT_TYPES.firstOrNull { it.first == type }?.second
             if (enum != null) {
-                com.tacz.guns.api.item.nbt.GunItemDataAccessor::class.java // no-op reference to keep import
-                runCatching { gun.setAttachmentTag(gunStack, enum, net.minecraft.nbt.CompoundTag()) }
+                val provider = com.hhfps.client.refit.RefitSession.provider()
+                if (provider != null) {
+                    runCatching { gun.unloadAttachment(provider, gunStack, enum) }
+                        .onFailure { com.hhfps.HhfpsMod.LOGGER.warn("virtual refit: unload failed: {}", it.toString()) }
+                } else {
+                    runCatching { gun.setAttachmentTag(gunStack, enum, net.minecraft.nbt.CompoundTag()) }
+                }
                 atts.remove(type)
             }
             pendingUnloadType = null

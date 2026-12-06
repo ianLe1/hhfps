@@ -83,8 +83,11 @@ object GunPresetStore {
         return removed
     }
 
-    /** Per-gun share codes (HHG1) saved as presets: name -> code. */
-    private val gunCodes = LinkedHashMap<String, String>()
+    /**
+     * Per-gun share codes (HHG1): gunId -> (name -> code).
+     * Schemes are kept strictly per weapon, so each gun has its own list.
+     */
+    private val gunCodes = LinkedHashMap<String, LinkedHashMap<String, String>>()
     private var gunLoaded = false
 
     private fun gunFile(): File = File(Minecraft.getInstance().gameDirectory, "config/hhfps/guncodes.json")
@@ -96,58 +99,78 @@ object GunPresetStore {
             val f = gunFile()
             if (!f.isFile) return@runCatching
             val root = JsonParser.parseString(f.readText(Charsets.UTF_8)).asJsonObject
-            root.entrySet().forEach { (k, v) -> gunCodes[k] = v.asString }
+            root.entrySet().forEach { (key, value) ->
+                if (value.isJsonObject) {
+                    // current format: { "tacz:hk416d": { "方案1": "HHG1..." } }
+                    val bucket = gunCodes.getOrPut(key) { LinkedHashMap() }
+                    value.asJsonObject.entrySet().forEach { (n, c) -> bucket[n] = c.asString }
+                } else {
+                    // legacy flat format: migrate by reading the gun id out of the code
+                    val code = value.asString
+                    val gunId = runCatching { (com.hhfps.core.GunCodec.decode(code) as? com.hhfps.core.GunCodec.Result)?.gunId }
+                        .getOrNull() ?: "unknown"
+                    gunCodes.getOrPut(gunId) { LinkedHashMap() }[key] = code
+                }
+            }
+            persistGunCodes()
         }
-    }
-
-    fun gunCodeNames(): List<String> {
-        ensureGunLoaded()
-        return gunCodes.keys.toList()
-    }
-
-    fun gunCode(name: String): String? {
-        ensureGunLoaded()
-        return gunCodes[name]
-    }
-
-    fun saveGunCode(name: String, code: String): String {
-        ensureGunLoaded()
-        val key = name.trim().ifBlank { "枪码${gunCodes.size + 1}" }.take(24)
-        gunCodes[key] = code
-        persistGunCodes()
-        return key
-    }
-
-    /** Ordered snapshot of every saved gun code. */
-    fun allGunCodes(): Map<String, String> {
-        ensureGunLoaded()
-        return LinkedHashMap(gunCodes)
-    }
-
-    fun removeGunCode(name: String): Boolean {
-        ensureGunLoaded()
-        val removed = gunCodes.remove(name) != null
-        if (removed) persistGunCodes()
-        return removed
-    }
-
-    fun renameGunCode(oldName: String, newName: String): String? {
-        ensureGunLoaded()
-        val code = gunCodes.remove(oldName) ?: return null
-        val key = newName.trim().ifBlank { oldName }.take(24)
-        gunCodes[key] = code
-        persistGunCodes()
-        return key
     }
 
     private fun persistGunCodes() {
         runCatching {
             val root = JsonObject()
-            gunCodes.forEach { (k, v) -> root.addProperty(k, v) }
+            gunCodes.forEach { (gunId, schemes) ->
+                val obj = JsonObject()
+                schemes.forEach { (n, c) -> obj.addProperty(n, c) }
+                root.add(gunId, obj)
+            }
             val f = gunFile()
             f.parentFile?.mkdirs()
             f.writeText(gson.toJson(root), Charsets.UTF_8)
         }
+    }
+
+    /** Scheme names stored for one gun. */
+    fun gunCodeNames(gunId: String): List<String> {
+        ensureGunLoaded()
+        return gunCodes[gunId]?.keys?.toList() ?: emptyList()
+    }
+
+    fun gunCode(gunId: String, name: String): String? {
+        ensureGunLoaded()
+        return gunCodes[gunId]?.get(name)
+    }
+
+    /** All schemes of one gun, in save order. */
+    fun gunCodesOf(gunId: String): Map<String, String> {
+        ensureGunLoaded()
+        return LinkedHashMap(gunCodes[gunId] ?: LinkedHashMap())
+    }
+
+    fun saveGunCode(gunId: String, name: String, code: String): String {
+        ensureGunLoaded()
+        val bucket = gunCodes.getOrPut(gunId) { LinkedHashMap() }
+        val key = name.trim().ifBlank { "方案${bucket.size + 1}" }.take(24)
+        bucket[key] = code
+        persistGunCodes()
+        return key
+    }
+
+    fun removeGunCode(gunId: String, name: String): Boolean {
+        ensureGunLoaded()
+        val removed = gunCodes[gunId]?.remove(name) != null
+        if (removed) persistGunCodes()
+        return removed
+    }
+
+    fun renameGunCode(gunId: String, oldName: String, newName: String): String? {
+        ensureGunLoaded()
+        val bucket = gunCodes[gunId] ?: return null
+        val code = bucket.remove(oldName) ?: return null
+        val key = newName.trim().ifBlank { oldName }.take(24)
+        bucket[key] = code
+        persistGunCodes()
+        return key
     }
 
     /** Short display name for a gun id ("tacz:hk416d" -> "hk416d", "tacz:bf1_ak47" -> "bf1 ak47"). */
