@@ -54,6 +54,25 @@ object ClientState {
 
     fun attachmentsFor(gunId: String): List<Pair<String, String>>? = gunAttachments[gunId]
 
+    /** Visible enemy markers from the server: "x|y|z|kind" lines (kind = seen / heard). */
+    @Volatile
+    var radar: String = ""
+
+    data class RadarMarker(val x: Double, val y: Double, val z: Double, val kind: String)
+
+    /** Parsed radar markers. */
+    fun radarMarkers(): List<RadarMarker> {
+        if (radar.isBlank()) return emptyList()
+        return radar.split('\n').mapNotNull { line ->
+            val p = line.split('|')
+            if (p.size < 4) return@mapNotNull null
+            val x = p[0].toDoubleOrNull() ?: return@mapNotNull null
+            val y = p[1].toDoubleOrNull() ?: return@mapNotNull null
+            val z = p[2].toDoubleOrNull() ?: return@mapNotNull null
+            RadarMarker(x, y, z, p[3])
+        }
+    }
+
     /** Server-classified catalog: "slot|id|display" lines (display = literal or `K:<langKey>`). */
     @Volatile
     var catalog: String = ""

@@ -156,6 +156,16 @@ object HhfpsPackets {
         )
 
         registrar.playToClient(
+            RadarPayload.TYPE,
+            RadarPayload.STREAM_CODEC,
+            object : IPayloadHandler<RadarPayload> {
+                override fun handle(payload: RadarPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork { com.hhfps.client.ClientState.radar = payload.markers }
+                }
+            },
+        )
+
+        registrar.playToClient(
             GunCatalogPayload.TYPE,
             GunCatalogPayload.STREAM_CODEC,
             object : IPayloadHandler<GunCatalogPayload> {
@@ -336,6 +346,19 @@ object HhfpsPackets {
 
             val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, GunCatalogPayload> =
                 StreamCodec.composite(ByteBufCodecs.STRING_UTF8, GunCatalogPayload::entries, ::GunCatalogPayload)
+        }
+    }
+
+    /** S2C: visible enemy markers, one per line: `x|y|z|kind` (kind = seen / heard). */
+    class RadarPayload(val markers: String) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<RadarPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<RadarPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("radar"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, RadarPayload> =
+                StreamCodec.composite(ByteBufCodecs.STRING_UTF8, RadarPayload::markers, ::RadarPayload)
         }
     }
 

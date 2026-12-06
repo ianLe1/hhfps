@@ -80,6 +80,13 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { MatchEvents.onLogout(it) }
+        // sound radar: remember who fired, so enemies nearby stay on the radar for a few seconds
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> { event ->
+            val id = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(event.entity.type)?.path ?: return@addListener
+            if (!com.hhfps.common.radar.RadarService.onBulletEntityType(id)) return@addListener
+            val owner = event.entity as? net.minecraft.world.entity.projectile.Projectile
+            com.hhfps.common.radar.RadarService.onBulletSpawned(owner?.owner as? net.minecraft.server.level.ServerPlayer)
+        }
         NeoForge.EVENT_BUS.addListener<BlockEvent.BreakEvent> { MatchEvents.onBreak(it) }
         NeoForge.EVENT_BUS.addListener<BlockEvent.EntityPlaceEvent> { MatchEvents.onPlace(it) }
         NeoForge.EVENT_BUS.addListener<ExplosionEvent.Detonate> { MatchEvents.onExplode(it) }

@@ -48,6 +48,43 @@ object MatchHudLayer {
         g.drawString(font, banner.subtitle, (w - sw) / 2, y + 14, (alpha shl 24) or 0x9AA3AE, true)
     }
 
+    /**
+     * Small square radar: only the markers the server decided we are allowed to see
+     * (own FOV + LOS, teammate-shared, or recent gunshot noise). Rotated so "up" is our facing.
+     */
+    private fun renderRadar(g: GuiGraphics, mc: Minecraft) {
+        val markers = ClientState.radarMarkers()
+        if (markers.isEmpty()) return
+        val player = mc.player ?: return
+        val size = 74
+        val cx = 14 + size / 2
+        val cy = g.guiHeight() - 40 - size / 2 - 6
+        val x0 = cx - size / 2
+        val y0 = cy - size / 2
+        g.fill(x0 - 1, y0 - 1, x0 + size + 1, y0 + size + 1, 0xC00A0D12.toInt())
+        g.fill(x0, y0, x0 + size, y0 + 1, 0x55FFFFFF)
+        g.fill(x0, cy, x0 + size, cy + 1, 0x22FFFFFF)
+        g.fill(cx, y0, cx + 1, y0 + size, 0x22FFFFFF)
+
+        val yaw = Math.toRadians(player.yRot.toDouble())
+        val scale = (size / 2.0) / com.hhfps.core.RadarRules.MAX_REVEAL_DISTANCE
+        for (m in markers) {
+            val dx = m.x - player.x
+            val dz = m.z - player.z
+            // rotate world offsets into "forward = up" screen space
+            val cos = kotlin.math.cos(yaw)
+            val sin = kotlin.math.sin(yaw)
+            val forward = dx * sin + dz * cos          // + = in front
+            val rightward = dx * cos - dz * sin        // + = to the right
+            val px = cx + (rightward * scale).toInt()
+            val py = cy - (forward * scale).toInt()
+            if (px < x0 + 1 || px > x0 + size - 2 || py < y0 + 1 || py > y0 + size - 2) continue
+            val color = if (m.kind == "heard") 0xFFFFD24C.toInt() else 0xFFFF4C4C.toInt()
+            g.fill(px - 1, py - 1, px + 2, py + 2, color)
+        }
+        g.drawString(mc.font, "RADAR", x0 + 3, y0 + 2, 0x889AA3AE.toInt(), false)
+    }
+
     private fun render(g: GuiGraphics) {
         val mc = Minecraft.getInstance()
         if (mc.options.hideGui) return
@@ -97,6 +134,9 @@ object MatchHudLayer {
             g.drawString(font, line.victim, fx + font.width("${line.killer}  击杀  "), fy, (alpha shl 24) or 0xFFFFFF, false)
             fy += 13
         }
+
+        // ---- radar (server-authoritative visible enemies) ----
+        renderRadar(g, mc)
 
         // ---- own stats (bottom left) ----
         val stats = "击杀 ${hud.myKills}   阵亡 ${hud.myDeaths}   在场 ${hud.alivePlayers} 人"

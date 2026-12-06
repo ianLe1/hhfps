@@ -31,6 +31,9 @@ object MatchManager {
     private var allocator: MatchServerAllocator? = null
     private val queue: LinkedHashMap<UUID, String?> = LinkedHashMap()
     private val matches: MutableList<MatchInstance> = mutableListOf()
+
+    /** Snapshot of running matches (radar/HUD tick walk this list). */
+    fun instances(): List<MatchInstance> = matches.toList()
     private val playerMatch: MutableMap<UUID, MatchInstance> = mutableMapOf()
     private var queueCooldown: Int = 0
 
