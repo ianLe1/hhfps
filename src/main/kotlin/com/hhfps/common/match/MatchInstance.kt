@@ -106,7 +106,10 @@ class MatchInstance(
                     val server = level?.server
                     if (server != null) {
                         for (uuid in allPlayers) {
-                            server.playerList.getPlayer(uuid)?.let { com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it) }
+                            server.playerList.getPlayer(uuid)?.let {
+                                com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it)
+                                com.hhfps.common.equipment.SpecialEquipmentService.tick(it, elapsedTicks)
+                            }
                         }
                     }
                 }

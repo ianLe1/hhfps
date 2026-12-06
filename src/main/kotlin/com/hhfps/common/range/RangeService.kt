@@ -79,6 +79,7 @@ object RangeService {
             return
         }
         refill(player)
+        com.hhfps.common.equipment.SpecialEquipmentService.tick(player, player.tickCount)
         if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
         // fell off the deck: put them back on the firing line
         if (player.y < RangeArena.CY - 8) {

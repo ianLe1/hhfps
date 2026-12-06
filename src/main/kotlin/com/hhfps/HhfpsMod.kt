@@ -56,6 +56,22 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { MatchEvents.onServerTick(it) }
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { MatchCommands.register(it) }
         NeoForge.EVENT_BUS.addListener<LivingDeathEvent> { MatchEvents.onDeath(it) }
+        // P5: special equipment damage rules (爆反装甲 / 磁偏转)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.match.MatchManager.instanceOf(player) == null &&
+                !com.hhfps.common.range.RangeService.isInRange(player)
+            ) return@addListener
+            val svc = com.hhfps.common.equipment.SpecialEquipmentService
+            val damage = svc.modifyDamage(
+                player,
+                svc.isExplosion(event.source),
+                svc.isBullet(event.source),
+                event.amount,
+                player.level().random.nextDouble(),
+            )
+            if (damage <= 0f) event.isCanceled = true else event.amount = damage
+        }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> {
             MatchEvents.onLogin(it)
