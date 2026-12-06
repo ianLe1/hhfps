@@ -44,14 +44,29 @@ object RefitSession {
 
     fun currentGunId(): String? = gunId.takeIf { it.isNotBlank() }
 
-    /** Live attachment map read back from the gun stack (TaCZ mutates it in place). */
-    fun currentAttachments(): Map<String, String> =
-        com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments ?: startAttachments
+    /** Authoritative attachment map (the stack's NBT is not always readable/writable offline). */
+    @Volatile
+    private var liveAttachments: Map<String, String> = emptyMap()
+
+    fun noteAttachments(attachments: Map<String, String>) {
+        liveAttachments = attachments
+    }
+
+    /** Registry access TaCZ needs when installing attachments. */
+    fun provider(): net.minecraft.core.HolderLookup.Provider? =
+        Minecraft.getInstance().level?.registryAccess()
+
+    /** Live attachment map: the stack if it reads back, otherwise what we installed ourselves. */
+    fun currentAttachments(): Map<String, String> {
+        val fromStack = runCatching { com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments }
+            .getOrNull()
+        return if (!fromStack.isNullOrEmpty()) fromStack else liveAttachments.ifEmpty { startAttachments }
+    }
 
     fun isActive(): Boolean = inventory != null
 
     /** Inventory the refit screen should use instead of the player's real one. */
-    fun inventoryFor(player: LocalPlayer?): Inventory? = inventory
+    fun inventoryFor(@Suppress("UNUSED_PARAMETER") player: LocalPlayer?): Inventory? = inventory
 
     fun begin(gunStack: ItemStack, gunSlot: Int): Boolean {
         val spec = com.hhfps.common.loadout.TaczBridge.specOf(gunStack)
@@ -62,6 +77,7 @@ object RefitSession {
     fun beginWith(gunStack: ItemStack, gunSlot: Int, gunId: String, startAtts: Map<String, String>): Boolean {
         val id = gunId
         startAttachments = startAtts
+        liveAttachments = startAtts
         val candidates = candidatesFor(id)
         this.gunStack = gunStack
         inventory = RefitInventory(Minecraft.getInstance().player, gunSlot.coerceIn(0, 8), gunStack, candidates.toMutableList())
@@ -81,16 +97,16 @@ object RefitSession {
             types.forEach { (name, enum) ->
                 if (attachments[name] == null) gun.setAttachmentTag(gunStack, enum, net.minecraft.nbt.CompoundTag())
             }
+            val provider = provider()
             attachments.forEach { (name, attId) ->
                 val enum = types.firstOrNull { it.first == name }?.second ?: return@forEach
                 val attStack = com.tacz.guns.api.item.builder.AttachmentItemBuilder.create()
                     .setId(net.minecraft.resources.ResourceLocation.parse(attId))
                     .build() ?: return@forEach
-                gun.installAttachment(null, gunStack, attStack)
+                if (provider != null) gun.installAttachment(provider, gunStack, attStack)
             }
         }.onFailure { HhfpsMod.LOGGER.warn("refit: apply attachments failed: {}", it.toString()) }
-        startAttachments = runCatching { com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments }
-            .getOrNull() ?: attachments
+        liveAttachments = attachments
         return true
     }
 

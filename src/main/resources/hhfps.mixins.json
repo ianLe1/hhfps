@@ -10,7 +10,8 @@
         "client.PacketDistributorMixin",
         "client.tacz.ClientMessageRefitGunMixin",
         "client.tacz.ClientMessageUnloadMixin",
-        "client.tacz.GunRefitScreenOverlayMixin"
+        "client.tacz.GunRefitScreenOverlayMixin",
+        "client.LobbyPlayerFacingMixin"
     ],
     "injectors": {
         "defaultRequire": 1

@@ -276,6 +276,25 @@ object HhfpsClient {
         com.hhfps.HhfpsMod.LOGGER.info("dev: virtual refit opened={}", ok)
     }
 
+    /**
+     * Quit the game for real.
+     *
+     * `Minecraft#stop()` destroys the GLFW window first and then keeps shutting a loaded world down
+     * (which hangs for many seconds with a big modpack -> the "black screen instead of quitting"
+     * symptom). The lobby world is disposable, so we save the options and terminate the process
+     * immediately: the window closes with it.
+     */
+    fun quitGame() {
+        com.hhfps.HhfpsMod.LOGGER.info("quit: requested")
+        val mc = Minecraft.getInstance()
+        runCatching { mc.options.save() }
+        Thread({
+            runCatching { Thread.sleep(200) }
+            com.hhfps.HhfpsMod.LOGGER.info("quit: process exit")
+            Runtime.getRuntime().halt(0)
+        }, "hhfps-quit").apply { isDaemon = true }.start()
+    }
+
     fun register(modEventBus: IEventBus) {
         modEventBus.addListener<RegisterKeyMappingsEvent> { event -> MatchMenuKey.register(event) }
         modEventBus.addListener<RegisterGuiLayersEvent> { event ->
@@ -363,8 +382,21 @@ object HhfpsClient {
                 // vanilla "back to hub" paths: server list and the disconnect screen
                 is net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen -> true
                 is net.minecraft.client.gui.screens.DisconnectedScreen -> true
-                // inside the local lobby world the menu replaces the pause screen
-                is net.minecraft.client.gui.screens.PauseScreen -> com.hhfps.client.lobby.LobbyWorld.inLobby
+                // inside the local lobby world the menu replaces the pause screen;
+                // in the range end of that world ESC walks back to the lobby instead
+                is net.minecraft.client.gui.screens.PauseScreen -> {
+                    if (com.hhfps.client.lobby.LobbyWorld.inLobby) {
+                        val mc = Minecraft.getInstance()
+                        val player = mc.player
+                        if (player != null && com.hhfps.client.lobby.LobbyWorld.inRangeArea()) {
+                            com.hhfps.HhfpsMod.LOGGER.info("range: ESC -> back to the lobby")
+                            player.connection.sendCommand("hhfps range leave")
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
                 else -> false
             }
             if (replace) {

@@ -127,6 +127,7 @@ object VirtualRefit {
             }
             pendingUnloadType = null
             applied = spec.copy(attachments = atts)
+            com.hhfps.client.refit.RefitSession.noteAttachments(atts)
             return atts
         }
 
@@ -139,9 +140,16 @@ object VirtualRefit {
             val attStack = com.tacz.guns.api.item.builder.AttachmentItemBuilder.create()
                 .setId(net.minecraft.resources.ResourceLocation.parse(entry.first))
                 .build() ?: return null
-            runCatching { gun.installAttachment(null, gunStack, attStack) }
+            val provider = com.hhfps.client.refit.RefitSession.provider()
+            if (provider == null) {
+                com.hhfps.HhfpsMod.LOGGER.warn("virtual refit: no registry access yet, keeping the change in the session map")
+            } else {
+                runCatching { gun.installAttachment(provider, gunStack, attStack) }
+                    .onFailure { com.hhfps.HhfpsMod.LOGGER.warn("virtual refit: install failed: {}", it.toString()) }
+            }
             atts[entry.second] = entry.first
             applied = spec.copy(attachments = atts)
+            com.hhfps.client.refit.RefitSession.noteAttachments(atts)
             return atts
         }
         return null

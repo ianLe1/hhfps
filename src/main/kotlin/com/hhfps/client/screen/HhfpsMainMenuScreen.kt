@@ -49,14 +49,16 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var topBar = 46
     private var compact = false
 
-    /** Compact (narrow) layout keeps everything on screen: cards stack, nav collapses. */
+    /** Compact (narrow) layout: horizontal tab strip, cards in a narrow left column. */
     private fun computeLayout() {
         compact = width < 760 || height < 400
         topBar = if (compact) 36 else 46
-        contentX = if (compact) 10 else 272
-        contentTop = if (compact) topBar + 52 else 162
-        // the middle/right of the screen is the live 3D view: UI hugs the left edge only
-        val contentRight = if (compact) width - 10 else (contentX + 470).coerceAtMost(width - 28)
+        contentX = if (compact) 8 else 272
+        contentTop = if (compact) topBar + 34 else 162
+        // the middle of the screen belongs to the player model: the column never takes more than
+        // half the width, so the 3D scene stays visible
+        val cap = if (compact) (width * 0.52f).toInt().coerceAtLeast(180) else 470
+        val contentRight = (contentX + cap).coerceAtMost(width - 8)
         val cw = (contentRight - contentX).coerceAtLeast(110)
         val cardH = if (compact) 34 else 76
         val gap = if (compact) 6 else 8
@@ -72,11 +74,13 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         }
     }
 
-    private fun navRect(index: Int): Rect {
-        val x = 28
-        val y = 110 + index * 52
-        return Rect(x, y, 220, 46)
-    }
+    private fun navRect(index: Int): Rect =
+        if (compact) {
+            val w = ((width - 16) / 5).coerceIn(48, 96)
+            Rect(8 + index * w, topBar + 6, w - 4, 18)
+        } else {
+            Rect(28, 110 + index * 52, 220, 46)
+        }
 
     override fun init() {
         computeLayout()
@@ -97,7 +101,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val t = Util.getMillis()
 
         drawTopBar(guiGraphics)
-        if (!compact) drawNav(guiGraphics, mouseX, mouseY)
+        drawNav(guiGraphics, mouseX, mouseY)
         val animT = ((Util.getMillis() - tabAnimStart).coerceIn(0L, 160L) / 160f)
         val slide = ((1f - animT) * 10).toInt()
         val contentPose = guiGraphics.pose()
@@ -128,7 +132,20 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private fun drawNav(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         hoverNav = -1
         val labels = listOf("匹配 MATCHMAKING", "装备 LOADOUT", "排行 RANKS", "设置 OPTIONS", "退出 EXIT")
+        val shortLabels = listOf("匹配", "装备", "排行", "设置", "退出")
         val subs = listOf("选择模式与地图，排队匹配", "配装与改枪台", "枪械等级与段位（即将推出）", "游戏设置", "退出游戏")
+        if (compact) {
+            for (i in shortLabels.indices) {
+                val r = navRect(i)
+                val hovered = r.contains(mouseX, mouseY)
+                if (hovered) hoverNav = i
+                val active = i == selectedTab
+                g.fill(r.x, r.y, r.right(), r.bottom(), if (active) 0x55FF7A1A else if (hovered) 0x33FFFFFF else 0x770C1016)
+                if (active) g.fill(r.x, r.y, r.right(), r.y + 2, UiKit.ORANGE)
+                g.drawCenteredString(font, shortLabels[i], r.x + r.w / 2, r.y + 5, if (active) UiKit.WHITE else UiKit.DIM)
+            }
+            return
+        }
         for (i in labels.indices) {
             val r = navRect(i)
             val hovered = r.contains(mouseX, mouseY)
@@ -385,7 +402,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val x = mouseX.toInt()
         val y = mouseY.toInt()
         if (button == 0) {
-            if (!compact) {
+            run {
                 for (i in 0 until 5) {
                     if (navRect(i).contains(x, y)) {
                         UiKit.click()
@@ -396,7 +413,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                             0 -> selectedTab = 0
                             1, 2 -> selectedTab = i
                             3 -> Minecraft.getInstance().setScreen(OptionsScreen(this, Minecraft.getInstance().options))
-                            4 -> Minecraft.getInstance().stop()
+                            4 -> com.hhfps.client.HhfpsClient.quitGame()
                         }
                         return true
                     }

@@ -49,6 +49,14 @@ object RefitOverlay {
         val attachments = RefitSession.currentAttachments()
 
         val rs = rects(screen)
+        // header in the otherwise empty top-left corner: identifies the screen and the gun
+        g.fill(8, 8, 8 + 12 + font.width("HHFPS 改枪台"), 8 + 12, 0xCCFF7A1A.toInt())
+        g.drawString(font, "HHFPS 改枪台", 12, 10, 0xFF0A0D12.toInt(), false)
+        g.drawString(
+            font,
+            "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件 · 点上方槽位换件",
+            12, 24, 0xCCFFFFFF.toInt(), false,
+        )
         val header = "${GunPresetStore.shortGunName(gunId)} · ${attachments.size} 个配件"
         val now = System.currentTimeMillis()
         val line = if (status.isNotBlank() && now - statusAt < 4000) status else header

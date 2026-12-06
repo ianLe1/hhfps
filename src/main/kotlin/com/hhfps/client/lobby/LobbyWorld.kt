@@ -29,6 +29,19 @@ object LobbyWorld {
     var inLobby = false
         private set
 
+    /** True while the menu is up in the lobby: the player model is flipped to face the camera. */
+    @Volatile
+    var faceCamera = false
+        private set
+
+    /** True when the player stands in the range end of the lobby world (X offset from the deck). */
+    fun inRangeArea(): Boolean {
+        val mc = Minecraft.getInstance()
+        val player = mc.player ?: return false
+        return mc.hasSingleplayerServer() &&
+            kotlin.math.abs(player.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
+    }
+
     private var launching = false
     private var launchTicks = 0
     private var failures = 0
@@ -53,6 +66,7 @@ object LobbyWorld {
                     failures = 2
                     HhfpsMod.LOGGER.warn("lobby world: load did not finish, falling back to the flat menu")
                     if (mc.screen == null) mc.setScreen(HhfpsMainMenuScreen())
+        faceCamera = mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen
                 }
                 return
             }
@@ -74,6 +88,7 @@ object LobbyWorld {
         val inRangeArea = mc.player?.let {
             kotlin.math.abs(it.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
         } ?: false
+        faceCamera = false
         if (inRangeArea) {
             // the player is practising in the range end of the same world: get the menu out of the way
             if (mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen) {
@@ -84,13 +99,16 @@ object LobbyWorld {
             return
         }
         if (mc.screen == null) mc.setScreen(HhfpsMainMenuScreen())
+        faceCamera = mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen
         // ...and the player is shown standing in the map: the avatar sits in the middle of the view
         val menuOpen = mc.screen is HhfpsMainMenuScreen ||
             mc.screen is com.hhfps.client.screen.LoadoutScreen ||
             mc.screen is com.hhfps.client.screen.MatchMenuScreen
         if (menuOpen) {
             if (previousCamera == null) previousCamera = mc.options.cameraType
-            if (mc.options.cameraType == net.minecraft.client.CameraType.FIRST_PERSON) {
+            if (mc.options.cameraType != net.minecraft.client.CameraType.THIRD_PERSON_BACK) {
+                // camera sits behind the player so it looks at the arena; the *model* is turned
+                // around (see LobbyPlayerFacingMixin) so the operator faces the camera
                 mc.options.cameraType = net.minecraft.client.CameraType.THIRD_PERSON_BACK
             }
         } else {
@@ -141,6 +159,7 @@ object LobbyWorld {
             launching = false
             HhfpsMod.LOGGER.warn("lobby world: launch failed ({}): {}", failures, t.toString())
             if (mc.screen == null) mc.setScreen(HhfpsMainMenuScreen())
+        faceCamera = mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen
         }
     }
 
