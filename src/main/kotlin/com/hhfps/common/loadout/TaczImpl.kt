@@ -72,15 +72,45 @@ internal object TaczImpl {
 
     fun buildGun(spec: GunSpec): ItemStack? {
         val rl = ResourceLocation.tryParse(spec.gunId) ?: return null
-        if (com.tacz.guns.api.TimelessAPI.getCommonGunIndex(rl).isEmpty) return null
+        if (com.tacz.guns.api.TimelessAPI.getCommonGunIndex(rl).isEmpty) {
+            com.hhfps.HhfpsMod.LOGGER.warn("buildGun: {} is not in the TaCZ gun index", spec.gunId)
+            return null
+        }
         val builder = com.tacz.guns.api.item.builder.GunItemBuilder.create().setId(rl)
         for ((type, attId) in spec.attachments) {
-            val typeEnum = attachmentType(type) ?: continue
-            val arl = ResourceLocation.tryParse(attId) ?: continue
-            if (com.tacz.guns.api.TimelessAPI.getCommonAttachmentIndex(arl).isEmpty) continue
-            builder.putAttachment(typeEnum, arl)
+            val typeEnum = attachmentType(type)
+            if (typeEnum == null) {
+                com.hhfps.HhfpsMod.LOGGER.warn("buildGun {}: unknown attachment type '{}' (skipped)", spec.gunId, type)
+                continue
+            }
+            val arl = ResourceLocation.tryParse(attId)
+            if (arl == null) {
+                com.hhfps.HhfpsMod.LOGGER.warn("buildGun {}: bad attachment id '{}' (skipped)", spec.gunId, attId)
+                continue
+            }
+            if (com.tacz.guns.api.TimelessAPI.getCommonAttachmentIndex(arl).isEmpty) {
+                com.hhfps.HhfpsMod.LOGGER.warn(
+                    "buildGun {}: attachment {} ({}) is not in the TaCZ attachment index (skipped)",
+                    spec.gunId, attId, type,
+                )
+                continue
+            }
+            runCatching { builder.putAttachment(typeEnum, arl) }
+                .onFailure {
+                    com.hhfps.HhfpsMod.LOGGER.warn(
+                        "buildGun {}: putAttachment({} -> {}) rejected: {}",
+                        spec.gunId, type, attId, it.toString(),
+                    )
+                }
         }
-        return builder.build()
+        return runCatching { builder.build() }
+            .onFailure {
+                com.hhfps.HhfpsMod.LOGGER.warn(
+                    "buildGun {}: builder.build() failed with attachments {}: {}",
+                    spec.gunId, spec.attachments, it.toString(),
+                )
+            }
+            .getOrNull()
     }
 
     /** Every attachment known to TaCZ as (id, typeName). */
