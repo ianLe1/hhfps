@@ -47,6 +47,20 @@ object LobbyWorld {
     private var failures = 0
     private var previousCamera: net.minecraft.client.CameraType? = null
 
+    /** Set while a matchmaking server connection is starting: never rebuild the lobby underneath it. */
+    @Volatile
+    private var suppressed = false
+    private var suppressedAt = 0L
+
+    fun suppress() {
+        suppressed = true
+        suppressedAt = System.currentTimeMillis()
+    }
+
+    fun resume() {
+        suppressed = false
+    }
+
     fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") != "0"
 
     /** Called every client tick from [com.hhfps.client.HhfpsClient]. */
@@ -59,6 +73,11 @@ object LobbyWorld {
         if (mc.level == null) {
             inLobby = false
             restoreCamera(mc)
+            // a connection attempt is in flight: a fresh lobby world here would swallow it
+            if (suppressed) {
+                if (System.currentTimeMillis() - suppressedAt > 20_000L) suppressed = false
+                return
+            }
             if (launching) {
                 // watchdog: a stuck world load must never leave the player on a blank screen
                 if (++launchTicks > 600) {

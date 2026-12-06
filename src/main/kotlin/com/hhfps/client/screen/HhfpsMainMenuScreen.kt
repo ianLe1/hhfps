@@ -458,6 +458,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                         return true
                     }
                     com.hhfps.client.ClientState.pendingRangeEntry = true
+                    com.hhfps.client.lobby.LobbyWorld.suppress()
                     val addr = HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
                     val data = net.minecraft.client.multiplayer.ServerData(
                         "HHFPS-Range", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,

@@ -33,7 +33,7 @@ object LoadoutController {
             // adopt the server copy unless the player has unsaved local edits
             if (!localEdited) current = decode(code)
         }
-        if (dirtyAt == 0L || System.currentTimeMillis() - dirtyAt < 350L) return
+        if (dirtyAt == 0L || System.currentTimeMillis() - dirtyAt < 120L) return
         dirtyAt = 0L
         flush()
     }

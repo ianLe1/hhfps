@@ -124,7 +124,16 @@ object LobbyService {
                 ?: com.hhfps.core.GunSpec(DEFAULT_SHOWCASE_GUN, emptyMap())
             val signature = spec.gunId + "|" + spec.attachments.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
             if (equipped[player.uuid] == signature) return
-            val built = com.hhfps.common.loadout.LoadoutItems.build(spec, virtualAmmo = false, virtualAmmoAmount = 0)
+            var built = com.hhfps.common.loadout.LoadoutItems.build(spec, virtualAmmo = false, virtualAmmoAmount = 0)
+            if (built == null && spec.attachments.isNotEmpty()) {
+                // a single unknown attachment id can make the whole build fail: retry bare
+                built = com.hhfps.common.loadout.LoadoutItems.build(
+                    spec.copy(attachments = emptyMap()), virtualAmmo = false, virtualAmmoAmount = 0,
+                )
+                if (built != null) {
+                    HhfpsMod.LOGGER.warn("lobby: {} rejected its attachments, showing it bare", spec.gunId)
+                }
+            }
             if (built == null) {
                 HhfpsMod.LOGGER.warn("lobby: cannot build showcase gun {}", spec.gunId)
                 return

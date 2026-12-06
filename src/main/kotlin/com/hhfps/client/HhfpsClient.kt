@@ -77,6 +77,12 @@ object HhfpsClient {
             rangeRequested = true
             com.hhfps.client.ClientState.pendingRangeEntry = true
         }
+        // back on the menu with no pending connection: the lobby world may come back
+        if (mc.screen is com.hhfps.client.screen.HhfpsMainMenuScreen && mc.connection == null &&
+            com.hhfps.client.MatchmakerClient.phase != com.hhfps.client.MatchmakerClient.Phase.ASSIGNED
+        ) {
+            com.hhfps.client.lobby.LobbyWorld.resume()
+        }
         if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
             ClientState.pendingRangeEntry = false
             com.hhfps.HhfpsMod.LOGGER.info("requesting practice range")
@@ -120,6 +126,7 @@ object HhfpsClient {
             }
             if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && !connectingToMatch) {
                 connectingToMatch = true
+                com.hhfps.client.lobby.LobbyWorld.suppress()
                 val addr = com.hhfps.config.HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
                 com.hhfps.HhfpsMod.LOGGER.info("match found, connecting to {}", addr)
                 val data = net.minecraft.client.multiplayer.ServerData(
