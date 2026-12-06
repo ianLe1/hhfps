@@ -70,7 +70,13 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
                 event.amount,
                 player.level().random.nextDouble(),
             )
-            if (damage <= 0f) event.isCanceled = true else event.amount = damage
+            if (damage <= 0f) {
+                event.isCanceled = true
+            } else if (svc.tryDefibrillator(player, damage)) {
+                event.isCanceled = true
+            } else {
+                event.amount = damage
+            }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> {
@@ -80,6 +86,13 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { MatchEvents.onLogout(it) }
+        // P5 batch 2: 外骨骼 negates fall damage
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingFallEvent> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.isEquipped(player, "hhfps:exoskeleton")) {
+                event.isCanceled = true
+            }
+        }
         // sound radar: remember who fired, so enemies nearby stay on the radar for a few seconds
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> { event ->
             val id = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(event.entity.type)?.path ?: return@addListener

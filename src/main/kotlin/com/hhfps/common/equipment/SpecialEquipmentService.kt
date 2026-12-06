@@ -23,6 +23,9 @@ object SpecialEquipmentService {
     private const val EQUIP_KEY = "hhfps_special_equip"
     private const val SNEAK_MODIFIER_ID = "hhfps:silent_boots_sneak"
     private val lastDamageAt = HashMap<java.util.UUID, Long>()
+    private val lastRageAt = HashMap<java.util.UUID, Long>()
+    private val lastFlareAt = HashMap<java.util.UUID, Long>()
+    private const val DEFIB_KEY = "hhfps_defib_used"
 
     fun equipped(player: ServerPlayer): String? =
         player.persistentData.getString(EQUIP_KEY).orEmpty().ifBlank { null }
@@ -48,11 +51,112 @@ object SpecialEquipmentService {
                 player.isSilent = player.isShiftKeyDown
                 applySneakBoost(player)
             }
+            "hhfps:exoskeleton" -> {
+                clearSneakBoost(player)
+                player.isSilent = false
+                applyExoskeleton(player)
+            }
+            "hhfps:hypersense_headset" -> {
+                clearSneakBoost(player)
+                player.isSilent = false
+            }
+            "hhfps:flare" -> {
+                clearSneakBoost(player)
+                player.isSilent = false
+                tryFlarePing(player, tick)
+            }
             else -> {
                 clearSneakBoost(player)
                 player.isSilent = false
             }
         }
+        // 狂暴针剂 works independently of the equipped branch above
+        tryRageSerum(player)
+    }
+
+    private fun applyExoskeleton(player: ServerPlayer) {
+        val attr = player.getAttribute(Attributes.MOVEMENT_SPEED) ?: return
+        val id = net.minecraft.resources.ResourceLocation.parse("hhfps:exoskeleton_speed")
+        if (attr.getModifier(id) == null) {
+            attr.addTransientModifier(
+                AttributeModifier(id, EquipmentRules.movementSpeedBonus("hhfps:exoskeleton"), AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
+            )
+        }
+    }
+
+    /** 狂暴针剂: below 40% health, once per minute, grant speed + strength for a few seconds. */
+    private fun tryRageSerum(player: ServerPlayer) {
+        val item = equipped(player) ?: return
+        val last = lastRageAt[player.uuid] ?: Long.MIN_VALUE
+        val seconds = if (last == Long.MIN_VALUE) 9999 else ((player.level().gameTime - last) / 20).toInt()
+        if (!EquipmentRules.shouldTriggerRage(item, player.health, player.maxHealth, seconds)) return
+        lastRageAt[player.uuid] = player.level().gameTime
+        player.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, EquipmentRules.RAGE_DURATION_SECONDS * 20, 1))
+        player.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST, EquipmentRules.RAGE_DURATION_SECONDS * 20, 0))
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("狂暴针剂生效"))
+        HhfpsMod.LOGGER.info("rage serum: {} triggered", player.gameProfile.name)
+    }
+
+    /** 信号弹: every 45s, reveal every enemy within 40 blocks to the team (sent as "heard" markers). */
+    private fun tryFlarePing(player: ServerPlayer, tick: Int) {
+        val last = lastFlareAt[player.uuid] ?: Long.MIN_VALUE
+        val seconds = if (last == Long.MIN_VALUE) 9999 else ((player.level().gameTime - last) / 20).toInt()
+        if (seconds < EquipmentRules.FLARE_PERIOD_SECONDS) return
+        lastFlareAt[player.uuid] = player.level().gameTime
+        val instance = com.hhfps.common.match.MatchManager.instanceOf(player)
+        val team = instance?.teamOf(player)
+        val level = player.level()
+        val radius = EquipmentRules.FLARE_RADIUS
+        val markers = StringBuilder()
+        for (other in level.players()) {
+            if (other.uuid == player.uuid) continue
+            if (instance != null && instance.teamOf(other.uuid) === team) continue
+            if (other.position().distanceTo(player.position()) > radius) continue
+
+            markers.append(other.x).append('|').append(other.y).append('|').append(other.z).append("|heard\n")
+        }
+        if (markers.isNotEmpty()) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                player,
+                com.hhfps.net.HhfpsPackets.RadarPayload(markers.toString().trimEnd('\n')),
+            )
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("信号弹：标记附近敌人"))
+        }
+    }
+
+    /** 起搏器: survive one lethal hit, then it is spent until re-equipped. */
+    fun tryDefibrillator(player: ServerPlayer, amount: Float): Boolean {
+        if (equipped(player) != "hhfps:defibrillator") return false
+        if (player.persistentData.getBoolean(DEFIB_KEY)) return false
+        if (amount < player.health) return false
+        player.persistentData.putBoolean(DEFIB_KEY, true)
+        player.setHealth((player.maxHealth * EquipmentRules.DEFIB_HEAL_FRACTION).toFloat())
+        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("起搏器：你被电了回来"))
+        HhfpsMod.LOGGER.info("defibrillator: {} survived a lethal hit", player.gameProfile.name)
+        return true
+    }
+
+    /** 自爆冷罐: on death, drop a smoke screen and slow nearby enemies. */
+    fun onDeath(player: ServerPlayer) {
+        if (equipped(player) == "hhfps:blast_canister") {
+            val level = player.level()
+            val r = EquipmentRules.CANISTER_SMOKE_RADIUS
+            for (other in level.players()) {
+                if (other.uuid == player.uuid) continue
+                if (other.distanceTo(player) <= r) {
+                    other.addEffect(net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 1))
+                }
+            }
+            if (level is net.minecraft.server.level.ServerLevel) {
+                level.sendParticles(
+                    net.minecraft.core.particles.ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                    player.x, player.y + 0.5, player.z, 120, r / 2, 1.2, r / 2, 0.02,
+                )
+            }
+            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("自爆冷罐：冷气扩散"))
+            HhfpsMod.LOGGER.info("blast canister: {} popped", player.gameProfile.name)
+        }
+        clearOnDeath(player)
     }
 
     /** Explosion reduction (爆反装甲). Returns the new damage amount. */

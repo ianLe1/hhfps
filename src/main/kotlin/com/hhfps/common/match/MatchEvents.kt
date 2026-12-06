@@ -50,6 +50,7 @@ object MatchEvents {
 
     fun onDeath(event: LivingDeathEvent) {
         val victim = event.entity as? ServerPlayer ?: return
+        com.hhfps.common.equipment.SpecialEquipmentService.onDeath(victim)
         val instance = MatchManager.instanceOf(victim) ?: return
         if (instance.state != MatchState.LIVE) return
         instance.onKill(event.source.entity as? ServerPlayer, victim)
