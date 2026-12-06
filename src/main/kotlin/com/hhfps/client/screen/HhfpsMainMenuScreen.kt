@@ -44,28 +44,19 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private var startRect = Rect(0, 0, 0, 0)
     private var mapRect = Rect(0, 0, 0, 0)
     private var modeRect = Rect(0, 0, 0, 0)
-    private var opRect = Rect(0, 0, 0, 0)
     private var contentX = 272
     private var contentTop = 100
     private var topBar = 46
     private var compact = false
 
-    /** Compact (narrow) layout keeps the operator visible on small windows: cards stack, nav collapses. */
+    /** Compact (narrow) layout keeps everything on screen: cards stack, nav collapses. */
     private fun computeLayout() {
         compact = width < 760 || height < 400
         topBar = if (compact) 36 else 46
         contentX = if (compact) 10 else 272
         contentTop = if (compact) topBar + 52 else 162
-        val opW = when {
-            compact -> (width * 0.42f).toInt().coerceIn(132, (width / 2).coerceAtLeast(140))
-            width >= 1150 -> 288
-            else -> 200
-        }
-        val opX = width - opW - (if (compact) 8 else 28)
-        val opY = if (compact) topBar + 6 else 100
-        val opH = (height - opY - (if (compact) 28 else 80)).coerceAtLeast(90)
-        opRect = Rect(opX, opY, opW, opH)
-        val contentRight = opX - (if (compact) 8 else 16)
+        // the middle/right of the screen is the live 3D view: UI hugs the left edge only
+        val contentRight = if (compact) width - 10 else (contentX + 470).coerceAtMost(width - 28)
         val cw = (contentRight - contentX).coerceAtLeast(110)
         val cardH = if (compact) 34 else 76
         val gap = if (compact) 6 else 8
@@ -119,7 +110,6 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             else -> drawComingSoon(guiGraphics)
         }
         contentPose.popPose()
-        drawOperator(guiGraphics, t, partialTick)
         drawBottomBar(guiGraphics)
         if (compact) addressBox.visible = false
         super.render(guiGraphics, mouseX, mouseY, partialTick)
@@ -138,7 +128,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private fun drawNav(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         hoverNav = -1
         val labels = listOf("匹配 MATCHMAKING", "装备 LOADOUT", "排行 RANKS", "设置 OPTIONS", "退出 EXIT")
-        val subs = listOf("选择模式与地图，排队匹配", "配装与改枪码（即将推出）", "枪械等级与段位（即将推出）", "游戏设置", "退出游戏")
+        val subs = listOf("选择模式与地图，排队匹配", "配装与改枪台", "枪械等级与段位（即将推出）", "游戏设置", "退出游戏")
         for (i in labels.indices) {
             val r = navRect(i)
             val hovered = r.contains(mouseX, mouseY)
@@ -303,7 +293,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
 
         val loadout = com.hhfps.client.loadout.LoadoutController.loadout
         var rowY = y + 54
-        val right = if (opRect.w > 0) opRect.x - 16 else width - 40
+        val right = (x + 470).coerceAtMost(width - 28)
         val rowW = (right - x).coerceAtLeast(200).coerceAtMost(430)
         com.hhfps.core.Loadout.ALL_SLOTS.forEach { slot ->
             g.fill(x, rowY, x + rowW, rowY + 30, 0x990C1016.toInt())
@@ -324,7 +314,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         g.fill(btnOpenLoadout.x, btnOpenLoadout.y, btnOpenLoadout.right(), btnOpenLoadout.bottom(),
             if (hovered) 0xFFFF8A2A.toInt() else UiKit.ORANGE)
         g.drawCenteredString(font, "打开配装台 · GUNSMITH", btnOpenLoadout.x + btnOpenLoadout.w / 2, btnOpenLoadout.y + 9, UiKit.TEXT_DARK)
-        UiKit.smallLabel(g, font, "点枪即装备、点配件即生效，无需保存", x, btnOpenLoadout.bottom() + 8, UiKit.FAINT)
+        UiKit.smallLabel(g, font, "点枪即装备 · 改枪在 TACZ 改枪台里完成", x, btnOpenLoadout.bottom() + 8, UiKit.FAINT)
         if (com.hhfps.client.ClientState.loadoutMessage.isNotBlank()) {
             UiKit.smallLabel(g, font, com.hhfps.client.ClientState.loadoutMessage, x, btnOpenLoadout.bottom() + 22, UiKit.DIM)
         }
@@ -338,7 +328,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         UiKit.smallLabel(g, font, "RANKS · 10 点 = 1 级 · 100 级 = 1 三角 · 1000 三角 = 1 六角星", x + 52, y + 12, UiKit.DIM)
         UiKit.accentUnderline(g, x, y + 40, 96)
 
-        val right = if (opRect.w > 0) opRect.x - 16 else width - 40
+        val right = (x + 500).coerceAtMost(width - 28)
         val rowW = (right - x).coerceAtLeast(220).coerceAtMost(460)
         val headerY = y + 52
         g.fill(x, headerY, x + rowW, headerY + 16, 0x990C1016.toInt())
@@ -369,51 +359,6 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
         val x = contentX
         UiKit.bigText(g, font, "即将推出", x, 130, 1.6f, UiKit.WHITE)
         UiKit.smallLabel(g, font, "COMING SOON · 该页面将在后续版本开放", x, 190, UiKit.DIM)
-    }
-
-    private fun drawOperator(g: GuiGraphics, t: Long, tickDelta: Float) {
-        val op = opRect
-        if (op.w <= 0 || op.h <= 60) return
-        UiKit.panel(g, op.x, op.y, op.w, op.h, accent = true)
-        g.drawString(font, "OPERATOR", op.x + 14, op.y + 12, UiKit.ORANGE, false)
-        if (!compact) g.drawString(font, "干员展示", op.x + 14 + font.width("OPERATOR") + 12, op.y + 12, UiKit.DIM, false)
-
-        // model ink spans [feetY - modelH, feetY]; keep 40px for the title and 44px for name/status
-        // keep room at the bottom for name / status / stat bars
-        val modelH = (op.h - 128).coerceIn(64, 400)
-        val feetY = op.bottom() - 84
-        if (!loggedPanel) {
-            loggedPanel = true
-            com.hhfps.HhfpsMod.LOGGER.info(
-                "operator panel: rect=({},{},{},{}) modelH={} feetY={} cx={} compact={} guiScale={} logW={} logH={}",
-                op.x, op.y, op.w, op.h, modelH, feetY, op.x + op.w / 2, compact,
-                Minecraft.getInstance().window.guiScale, width, height,
-            )
-        }
-        val yaw = 16f + (kotlin.math.sin(t / 1800.0) * 7.0).toFloat()
-        OperatorRenderer.render(g, op.x + op.w / 2, feetY, modelH, tickDelta, yaw)
-        if (System.getenv("HHFPS_DEBUG_OVERLAY") == "1") {
-            // plain-fill markers: expected model bbox (green) + 100x100 control square (red) + feet line (yellow)
-            val sHalf = modelH / 2
-            val boxL = op.x + op.w / 2 - sHalf
-            g.fill(boxL, feetY - modelH, boxL + 2, feetY, 0xFF00FF00.toInt())
-            g.fill(boxL + 2 * sHalf - 2, feetY - modelH, boxL + 2 * sHalf, feetY, 0xFF00FF00.toInt())
-            g.fill(boxL, feetY - 2, boxL + 2 * sHalf, feetY, 0xFF00FF00.toInt())
-            g.fill(boxL, feetY - modelH, boxL + 2 * sHalf, feetY - modelH + 2, 0xFF00FF00.toInt())
-            g.fill(op.x + 8, op.y + 30, op.x + 108, op.y + 130, 0x88FF0000.toInt())
-        }
-
-        val name = Minecraft.getInstance().user.name
-        val nameY = feetY + 4
-        g.drawCenteredString(font, name, op.x + op.w / 2, nameY, UiKit.WHITE)
-        g.drawCenteredString(font, if (MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED) "排队中…" else "READY · 待命", op.x + op.w / 2, nameY + 14, UiKit.ORANGE)
-
-        if (!compact && op.h >= 300) {
-            val statsY = op.bottom() - 56
-            UiKit.statBar(g, font, op.x + 16, statsY, op.w - 32, "机动", 0.72f)
-            UiKit.statBar(g, font, op.x + 16, statsY + 15, op.w - 32, "火力", 0.88f)
-            UiKit.statBar(g, font, op.x + 16, statsY + 30, op.w - 32, "防护", 0.64f)
-        }
     }
 
     private fun drawBottomBar(g: GuiGraphics) {
@@ -488,6 +433,13 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 }
                 if (btnRange.contains(x, y)) {
                     UiKit.click()
+                    val mc0 = Minecraft.getInstance()
+                    if (mc0.player != null && mc0.hasSingleplayerServer()) {
+                        // range lives in the same local world: instant teleport, no server connect
+                        mc0.player!!.connection.sendCommand("hhfps range")
+                        mc0.setScreen(null)
+                        return true
+                    }
                     com.hhfps.client.ClientState.pendingRangeEntry = true
                     val addr = HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
                     val data = net.minecraft.client.multiplayer.ServerData(
@@ -535,4 +487,7 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     override fun onClose() {
         // stay on the main menu (title screen replacement)
     }
+
+    /** Keep the lobby world ticking underneath the menu (live 3D background). */
+    override fun isPauseScreen(): Boolean = false
 }

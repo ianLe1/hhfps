@@ -36,15 +36,45 @@ object VirtualRefit {
     var pendingUnloadType: String? = null
 
     fun isActive(): Boolean = active
+
+    @Volatile
+    private var reopening = false
+
+    fun isReopening(): Boolean = reopening
+
+    /**
+     * TaCZ only builds its attachment widgets on open, so a change is shown by reopening the screen
+     * with the same (virtual) gun stack in place. The session stays alive across the swap.
+     */
+    fun reopen() {
+        val mc = net.minecraft.client.Minecraft.getInstance()
+        if (mc.screen?.javaClass?.name != "com.tacz.guns.client.gui.GunRefitScreen") return
+        reopening = true
+        runCatching {
+            mc.setScreen(com.tacz.guns.client.gui.GunRefitScreen())
+        }.onFailure { com.hhfps.HhfpsMod.LOGGER.warn("refit reopen failed: {}", it.toString()) }
+        reopening = false
+    }
+
+    /** Attachments of the gun currently open in the refit screen (live, as TaCZ edits it). */
+    fun currentSpec(): GunSpec? = if (active) GunSpec(com.hhfps.client.refit.RefitSession.gunId, com.hhfps.client.refit.RefitSession.currentAttachments()) else null
+
+    /** Replace the whole attachment map on the virtual stack (used by the preset buttons). */
+    fun applyAttachments(attachments: Map<String, String>): Boolean {
+        if (!active) return false
+        val ok = com.hhfps.client.refit.RefitSession.applyAttachments(attachments)
+        if (ok) applied = GunSpec(com.hhfps.client.refit.RefitSession.gunId, attachments)
+        return ok
+    }
     fun currentStack(): ItemStack? = if (active && !stack.isEmpty) stack else null
 
     fun inventory(): Inventory? {
         if (!active) return null
+        // the candidate list lives in the refit session; this placeholder is only a last resort
+        com.hhfps.client.refit.RefitSession.inventoryFor(Minecraft.getInstance().player)?.let { return it }
         fakeInventory?.let { return it }
         val mc = Minecraft.getInstance()
         val inv = Inventory(mc.player ?: return null)
-        val attIdx = com.hhfps.core.AttachmentTypes.NAMES
-        attIdx.forEachIndexed { i, type -> inv.setItem(i, ItemStack.EMPTY) }
         fakeInventory = inv
         return inv
     }
@@ -57,6 +87,7 @@ object VirtualRefit {
         active = true
         stack = built
         com.hhfps.client.refit.RefitSession.beginWith(built, 0, gunId, attachments)
+        com.hhfps.client.refit.RefitSession.beginContext(slot, Minecraft.getInstance().screen)
         slotKey = slot
         applied = GunSpec(gunId, attachments)
         pendingRefitInvSlot = -1
@@ -116,11 +147,19 @@ object VirtualRefit {
         return null
     }
 
-    /** attachmentId + typeName for a fake-inventory slot (slots are filled from the bundled table). */
+    /**
+     * attachmentId + typeName for a slot of the candidate inventory TaCZ's screen is showing.
+     * The inventory is [RefitSession]'s: slots 0-8 are the gun row, 9+ are the candidate stacks.
+     */
     private fun resolveAttachment(invSlot: Int): Pair<String, String>? {
-        val spec = applied ?: return null
-        val table = com.hhfps.common.loadout.BundledCatalog.attachments(spec.gunId)
-        return table.getOrNull(invSlot)
+        val inv = com.hhfps.client.refit.RefitSession.inventoryFor(net.minecraft.client.Minecraft.getInstance().player)
+            ?: return null
+        val stack = inv.getItem(invSlot)
+        if (stack.isEmpty) return null
+        val attachment = com.tacz.guns.api.item.IAttachment.getIAttachmentOrNull(stack) ?: return null
+        val id = attachment.getAttachmentId(stack).toString()
+        val type = attachment.getType(stack)?.serializedName ?: return null
+        return id to type
     }
 
     /** Applies whatever packet the screen tried to send (called from the packet mixin). */
@@ -129,16 +168,20 @@ object VirtualRefit {
         val result = applyPending()
         if (result != null) {
             com.hhfps.HhfpsMod.LOGGER.info("virtual refit applied, now {} attachments", result.size)
+            // TaCZ caches the attachment stacks inside its widgets: rebuild so the click shows up
+            com.hhfps.client.refit.RefitOverlay.refreshScreen()
         }
     }
 
     fun close(): Pair<String, Map<String, String>>? {
         val spec = applied ?: return null
+        // the stack is the source of truth: the overlay buttons may have rewritten it
+        val live = com.hhfps.client.refit.RefitSession.currentAttachments()
         active = false
         applied = null
         fakeInventory = null
         stack = ItemStack.EMPTY
         com.hhfps.client.refit.RefitSession.end()
-        return slotKey to spec.attachments
+        return slotKey to live
     }
 }

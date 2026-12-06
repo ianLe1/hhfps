@@ -37,6 +37,7 @@ object MatchEvents {
 
     fun onServerTick(event: ServerTickEvent.Post) {
         MatchManager.onTick(event.server)
+        com.hhfps.common.lobby.LobbyService.tick(event.server)
         MatchSelfTest.onTick(event.server)
         // radar markers once a second (server authoritative visibility)
         if (event.server.tickCount % 20 == 0) {
@@ -69,6 +70,10 @@ object MatchEvents {
 
     fun onBreak(event: BlockEvent.BreakEvent) {
         val level = event.level as? ServerLevel ?: return
+        if (com.hhfps.common.lobby.LobbyService.isLobbyLevel(level)) {
+            event.isCanceled = true
+            return
+        }
         if (!MatchManager.isMatchLevel(level)) return
         event.isCanceled = true
         (event.player as? ServerPlayer)?.sendSystemMessage(Component.literal("对局中禁止破坏方块（P1 暂定规则）"))
@@ -76,6 +81,10 @@ object MatchEvents {
 
     fun onPlace(event: BlockEvent.EntityPlaceEvent) {
         val level = event.level as? ServerLevel ?: return
+        if (com.hhfps.common.lobby.LobbyService.isLobbyLevel(level)) {
+            event.isCanceled = true
+            return
+        }
         if (!MatchManager.isMatchLevel(level)) return
         event.isCanceled = true
     }

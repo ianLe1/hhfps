@@ -25,23 +25,38 @@ object RangeService {
 
     private val inRange = HashSet<UUID>()
 
+    /** Range origin per player (0 in the dedicated dimension, [RangeArena.LOBBY_ORIGIN_X] in the lobby). */
+    private val originByPlayer = HashMap<UUID, Int>()
+
+    private val LOBBY_KEY: ResourceKey<Level> =
+        ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(com.hhfps.common.lobby.LobbyArena.DIMENSION))
+
+    /** The lobby world hosts the range too, so entering it is a teleport inside one dimension. */
+    private fun lobbyLevel(player: ServerPlayer): net.minecraft.server.level.ServerLevel? =
+        if (com.hhfps.common.lobby.LobbyService.isLobbyServer(player.server)) player.server.getLevel(LOBBY_KEY) else null
+
     fun isInRange(player: ServerPlayer): Boolean = player.uuid in inRange
 
-    fun isRangeLevel(level: Level): Boolean = level.dimension() == KEY
+    fun isRangeLevel(level: Level): Boolean =
+        level.dimension() == KEY || level.dimension() == LOBBY_KEY
 
     fun enter(player: ServerPlayer) {
-        val level = player.server.getLevel(KEY) ?: run {
+        val lobby = lobbyLevel(player)
+        val level = lobby ?: player.server.getLevel(KEY) ?: run {
             player.sendSystemMessage(Component.literal("靶场维度缺失（数据包未加载）"))
             return
         }
-        RangeArena.buildIfNeeded(level)
-        val sp = RangeArena.spawnPos()
+        val origin = if (lobby != null) RangeArena.LOBBY_ORIGIN_X else RangeArena.CX
+        if (lobby != null) com.hhfps.common.lobby.LobbyArena.buildIfNeeded(lobby)
+        RangeArena.buildIfNeeded(level, origin)
+        val sp = RangeArena.spawnPos(origin)
         player.setGameMode(GameType.SURVIVAL)
         player.inventory.clearContent()
         player.setHealth(player.maxHealth)
         player.foodData.foodLevel = 20
         player.teleportTo(level, sp.x + 0.5, sp.y.toDouble(), sp.z + 0.5, 0f, 0f)
         inRange += player.uuid
+        originByPlayer[player.uuid] = origin
         LoadoutService.giveLoadout(player)
         refill(player)
         player.sendSystemMessage(
@@ -59,9 +74,19 @@ object RangeService {
     }
 
     fun leave(player: ServerPlayer) {
+        inRange -= player.uuid
+        originByPlayer.remove(player.uuid)
+        // the range shared the lobby world: walk back to the lobby deck instead of leaving the world
+        lobbyLevel(player)?.let { lobby ->
+            val back = com.hhfps.common.lobby.LobbyArena.viewPos()
+            player.teleportTo(lobby, back.x + 0.5, back.y.toDouble(), back.z + 0.5,
+                com.hhfps.common.lobby.LobbyArena.viewYaw(), com.hhfps.common.lobby.LobbyArena.viewPitch())
+            player.sendSystemMessage(Component.literal("已离开靶场（回到大厅）"))
+            HhfpsMod.LOGGER.info("range: {} left to lobby", player.gameProfile.name)
+            return
+        }
         val overworld = player.server.overworld()
         val spawn = overworld.sharedSpawnPos
-        inRange -= player.uuid
         player.teleportTo(overworld, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, 0f, 0f)
         player.sendSystemMessage(Component.literal("已离开靶场"))
         HhfpsMod.LOGGER.info("range: {} left", player.gameProfile.name)
@@ -69,6 +94,7 @@ object RangeService {
 
     fun onLogout(player: ServerPlayer) {
         inRange -= player.uuid
+        originByPlayer.remove(player.uuid)
     }
 
     /** Keep the practising player supplied: ammo for every equipped gun, full health, no fall damage. */
@@ -76,6 +102,7 @@ object RangeService {
         if (player.uuid !in inRange || player.tickCount % 40 != 0) return
         if (!isRangeLevel(player.level())) {
             inRange -= player.uuid
+            originByPlayer.remove(player.uuid)
             return
         }
         refill(player)
@@ -84,7 +111,7 @@ object RangeService {
         if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
         // fell off the deck: put them back on the firing line
         if (player.y < RangeArena.CY - 8) {
-            val sp = RangeArena.spawnPos()
+            val sp = RangeArena.spawnPos(originByPlayer[player.uuid] ?: RangeArena.CX)
             player.teleportTo(player.level() as net.minecraft.server.level.ServerLevel, sp.x + 0.5, sp.y.toDouble(), sp.z + 0.5, 0f, 0f)
         }
     }

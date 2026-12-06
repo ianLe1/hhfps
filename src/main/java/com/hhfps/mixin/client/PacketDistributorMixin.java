@@ -21,7 +21,8 @@ public class PacketDistributorMixin {
             return;
         }
         String name = payload.type().id().getPath();
-        if (name.startsWith("refit") || name.startsWith("unload") || name.startsWith("set_attachment")) {
+        // TaCZ ids: client_refit_gun / client_unload_attachment / client_install_virtual_attachment ...
+        if (name.contains("refit") || name.contains("unload") || name.contains("attachment")) {
             org.slf4j.LoggerFactory.getLogger("hhfps/refit")
                     .info("virtual refit: captured client packet {} (not sent)", name);
             com.hhfps.client.refit.VirtualRefit.applyCaptured();

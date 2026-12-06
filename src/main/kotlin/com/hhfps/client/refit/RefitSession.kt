@@ -26,6 +26,28 @@ object RefitSession {
     var startAttachments: Map<String, String> = emptyMap()
         private set
 
+    /** Loadout slot being refitted ("primary"/"secondary"/...), empty when it came from the world. */
+    @Volatile
+    var slotKey: String = ""
+        private set
+
+    /** Screen to return to when TaCZ's screen closes (the loadout screen when opened from there). */
+    @Volatile
+    var parent: net.minecraft.client.gui.screens.Screen? = null
+        private set
+
+    /** The gun stack TaCZ's screen is editing. */
+    @Volatile
+    private var gunStack: ItemStack = ItemStack.EMPTY
+
+    fun currentStack(): ItemStack = gunStack
+
+    fun currentGunId(): String? = gunId.takeIf { it.isNotBlank() }
+
+    /** Live attachment map read back from the gun stack (TaCZ mutates it in place). */
+    fun currentAttachments(): Map<String, String> =
+        com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments ?: startAttachments
+
     fun isActive(): Boolean = inventory != null
 
     /** Inventory the refit screen should use instead of the player's real one. */
@@ -41,10 +63,40 @@ object RefitSession {
         val id = gunId
         startAttachments = startAtts
         val candidates = candidatesFor(id)
+        this.gunStack = gunStack
         inventory = RefitInventory(Minecraft.getInstance().player, gunSlot.coerceIn(0, 8), gunStack, candidates.toMutableList())
         this.gunId = id
         HhfpsMod.LOGGER.info("refit session: {} with {} candidates", id, candidates.size)
         return true
+    }
+
+    /**
+     * Replace the whole attachment map on the gun stack TaCZ's screen is editing.
+     * Clears first (so slots not in [attachments] get emptied), then installs the requested ones.
+     */
+    fun applyAttachments(attachments: Map<String, String>): Boolean {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(gunStack) ?: return false
+        val types = com.hhfps.common.loadout.TaczImpl.ATTACHMENT_TYPES
+        runCatching {
+            types.forEach { (name, enum) ->
+                if (attachments[name] == null) gun.setAttachmentTag(gunStack, enum, net.minecraft.nbt.CompoundTag())
+            }
+            attachments.forEach { (name, attId) ->
+                val enum = types.firstOrNull { it.first == name }?.second ?: return@forEach
+                val attStack = com.tacz.guns.api.item.builder.AttachmentItemBuilder.create()
+                    .setId(net.minecraft.resources.ResourceLocation.parse(attId))
+                    .build() ?: return@forEach
+                gun.installAttachment(null, gunStack, attStack)
+            }
+        }.onFailure { HhfpsMod.LOGGER.warn("refit: apply attachments failed: {}", it.toString()) }
+        startAttachments = runCatching { com.hhfps.common.loadout.TaczBridge.specOf(gunStack)?.attachments }
+            .getOrNull() ?: attachments
+        return true
+    }
+
+    fun beginContext(slot: String, parentScreen: net.minecraft.client.gui.screens.Screen?) {
+        slotKey = slot
+        parent = parentScreen
     }
 
     fun end(): Pair<String, Map<String, String>>? {

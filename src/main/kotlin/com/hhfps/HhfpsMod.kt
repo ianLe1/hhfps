@@ -82,6 +82,7 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             MatchEvents.onLogin(it)
             (it.entity as? net.minecraft.server.level.ServerPlayer)?.let { p ->
                 com.hhfps.common.loadout.LoadoutService.onLogin(p)
+                com.hhfps.common.lobby.LobbyService.onLogin(p)
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedOutEvent> { MatchEvents.onLogout(it) }

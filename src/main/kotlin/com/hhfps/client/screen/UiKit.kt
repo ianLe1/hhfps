@@ -25,6 +25,10 @@ object UiKit {
     val TEXT_DARK = 0xFF101010.toInt()
 
     fun background(g: GuiGraphics, width: Int, height: Int) {
+        if (Minecraft.getInstance().level != null) {
+            liveWorldScrim(g, width, height)
+            return
+        }
         MenuFrames.currentFrame()?.let { (id, size) ->
             g.blit(id, 0, 0, width, height, 0f, 0f, size.first, size.second, size.first, size.second)
             return
@@ -41,6 +45,19 @@ object UiKit {
         } else {
             proceduralBackground(g, width, height)
         }
+    }
+
+    /**
+     * The menu is drawn over a real (local lobby) world: keep the scene visible and only stack a
+     * gradient scrim behind the HUD so text stays readable.
+     */
+    private fun liveWorldScrim(g: GuiGraphics, w: Int, h: Int) {
+        val steps = 18
+        for (i in 0 until steps) {
+            val a = (0x7A * (1f - i / steps.toFloat())).toInt().coerceIn(0, 0xFF)
+            g.fill(0, h * i / steps, w, h * (i + 1) / steps + 1, argb(a, 0x0A, 0x0D, 0x12))
+        }
+        g.fill(0, 0, w, h, 0x1E0A0D12)
     }
 
     /** Fallback backdrop when the texture is unavailable: gradient, horizon glow, grid, accents. */

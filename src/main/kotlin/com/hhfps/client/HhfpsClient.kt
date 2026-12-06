@@ -26,6 +26,11 @@ object HhfpsClient {
     private var loadoutScreenOpened = false
     private var refitOpened = false
     private var refitProbeDone = false
+
+    /** Screen to restore once TaCZ's refit screen closes (the loadout screen it was opened from). */
+    private var pendingRefitReturn: net.minecraft.client.gui.screens.Screen? = null
+    private var refitCaptureTicks = 0
+    private var refitCaptured = false
     private var loadoutOpenTicks = 0
     private var loadoutAutoClosed = false
     private var autoLoadoutPendingAt = -1
@@ -49,7 +54,48 @@ object HhfpsClient {
             }
         }
         val mc = Minecraft.getInstance()
+        // exiting the refit screen goes back to the loadout screen, not to the main menu
+        pendingRefitReturn?.let { target ->
+            if (mc.screen == null) {
+                pendingRefitReturn = null
+                mc.setScreen(target)
+            } else if (mc.screen !== target) {
+                pendingRefitReturn = null
+            }
+        }
+        // live 3D background: keep (or enter) the local lobby world under our menu
+        com.hhfps.client.lobby.LobbyWorld.tick(mc)
+        // the match-lobby popup must not survive the teleport into the practice range
+        if (mc.level?.dimension()?.location()?.toString() == "hhfps:range" &&
+            mc.screen is com.hhfps.client.screen.MatchMenuScreen
+        ) {
+            com.hhfps.HhfpsMod.LOGGER.info("range: closing leftover match lobby screen")
+            mc.setScreen(null)
+        }
+        // practice range: works on a server and inside the local lobby world (which hosts the range)
+        if (System.getenv("HHFPS_RANGE") == "1" && !rangeRequested) {
+            rangeRequested = true
+            com.hhfps.client.ClientState.pendingRangeEntry = true
+        }
+        if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
+            ClientState.pendingRangeEntry = false
+            com.hhfps.HhfpsMod.LOGGER.info("requesting practice range")
+            mc.player!!.connection.sendCommand("hhfps range")
+            if (mc.screen != null) mc.setScreen(null)
+        }
         val screen = mc.screen
+        if (screen != null && screen.javaClass.name == "com.tacz.guns.client.gui.GunRefitScreen") {
+            if (System.getenv("HHFPS_CAPTURE") == "1" && !refitCaptured) {
+                refitCaptureTicks++
+                if (refitCaptureTicks == 60) {
+                    refitCaptured = true
+                    net.minecraft.client.Screenshot.grab(mc.gameDirectory, "hhfps-refit-capture", mc.mainRenderTarget) { comp ->
+                        com.hhfps.HhfpsMod.LOGGER.info("refit screenshot saved: {}", comp?.string)
+                    }
+                }
+            }
+            return
+        }
         if (screen is com.hhfps.client.screen.LoadoutScreen) {
             if (System.getenv("HHFPS_CAPTURE") == "1" && !menuCaptured) captureMenu(mc)
             val closeAfter = System.getenv("HHFPS_LOADOUT_CLOSE_AFTER")?.toIntOrNull()
@@ -112,16 +158,6 @@ object HhfpsClient {
             return
         }
         connectingToMatch = false
-        if (System.getenv("HHFPS_RANGE") == "1" && !rangeRequested) {
-            rangeRequested = true
-            com.hhfps.client.ClientState.pendingRangeEntry = true
-        }
-        // practice range: right after joining a server, ask the server to drop us into the range
-        if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
-            ClientState.pendingRangeEntry = false
-            com.hhfps.HhfpsMod.LOGGER.info("requesting practice range")
-            mc.player!!.connection.sendCommand("hhfps range")
-        }
         if (System.getenv("HHFPS_CAPTURE") == "1" && ClientState.inMatch && !matchCaptured) captureMatch(mc)
         val pending = ClientState.pendingJoinMap ?: return
         if (mc.player == null || mc.screen != null || mc.connection == null) return
@@ -250,6 +286,17 @@ object HhfpsClient {
         // FPS weapon bar replaces the vanilla hotbar while in a match / practice range
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre> { event ->
             com.hhfps.client.hud.WeaponBarLayer.hideVanillaHotbar(event)
+            // our menus are full-screen overlays (now over a live lobby world): no hotbar/crosshair behind them
+            if (!event.isCanceled && event.name.toString().startsWith("minecraft:")) {
+                val screen = Minecraft.getInstance().screen
+                if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen ||
+                    screen is com.hhfps.client.screen.LoadoutScreen ||
+                    screen is com.hhfps.client.screen.MatchMenuScreen ||
+                    screen is net.minecraft.client.gui.screens.PauseScreen
+                ) {
+                    event.isCanceled = true
+                }
+            }
         }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {
             MatchMenuKey.onClientTick()
@@ -267,32 +314,41 @@ object HhfpsClient {
             com.hhfps.client.ClientState.clearMatchState()
         }
 
+        // Clicks on the HHFPS strip inside TaCZ's refit screen (saving/loading presets, gun codes)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ScreenEvent.MouseButtonPressed.Pre> { event ->
+            val s = event.screen
+            if (s != null && s.javaClass.name == "com.tacz.guns.client.gui.GunRefitScreen" && event.button == 0) {
+                if (com.hhfps.client.refit.RefitOverlay.click(s, event.mouseX, event.mouseY)) {
+                    event.isCanceled = true
+                }
+            }
+        }
+
         // When TaCZ's refit screen closes in virtual mode, persist what was configured there.
         NeoForge.EVENT_BUS.addListener<ScreenEvent.Closing> { event ->
             val name = event.screen?.javaClass?.name
+            if (name == "com.tacz.guns.client.gui.GunRefitScreen") {
+                com.hhfps.client.refit.GuiScaleBoost.restore()
+            }
             if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.RefitSession.isActive() &&
-                !com.hhfps.client.refit.VirtualRefit.isActive()
+                !com.hhfps.client.refit.VirtualRefit.isActive() && !com.hhfps.client.refit.VirtualRefit.isReopening()
             ) {
                 // in-game path: TACZ already applied the change server-side; just end the session
                 val result = com.hhfps.client.refit.RefitSession.end()
                 com.hhfps.HhfpsMod.LOGGER.info("refit session closed (in-game): {}", result?.second)
             }
-            if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.VirtualRefit.isActive()) {
+            if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.VirtualRefit.isActive() &&
+                !com.hhfps.client.refit.VirtualRefit.isReopening()
+            ) {
+                // remember where the player came from: exiting the refit screen must land back on 装备
+                val back = com.hhfps.client.refit.RefitSession.parent
                 val result = com.hhfps.client.refit.VirtualRefit.close()
                 if (result != null) {
                     val (slot, attachments) = result
-                    val spec = com.hhfps.client.loadout.LoadoutController.loadout.gunOf(slot)
-                    if (spec != null) {
-                        attachments.keys.forEach { type ->
-                            com.hhfps.client.loadout.LoadoutController.setAttachment(slot, type, attachments[type])
-                        }
-                        // drop attachments that were removed in the refit screen
-                        spec.attachments.keys.filter { it !in attachments.keys }.forEach { type ->
-                            com.hhfps.client.loadout.LoadoutController.setAttachment(slot, type, null)
-                        }
-                        com.hhfps.HhfpsMod.LOGGER.info("virtual refit result for {}: {}", slot, attachments)
-                    }
+                    com.hhfps.client.refit.RefitOverlay.flushToLoadout(slot, attachments)
+                    com.hhfps.HhfpsMod.LOGGER.info("virtual refit result for {}: {}", slot, attachments)
                 }
+                if (back is com.hhfps.client.screen.LoadoutScreen) pendingRefitReturn = back
             }
         }
 
@@ -307,6 +363,8 @@ object HhfpsClient {
                 // vanilla "back to hub" paths: server list and the disconnect screen
                 is net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen -> true
                 is net.minecraft.client.gui.screens.DisconnectedScreen -> true
+                // inside the local lobby world the menu replaces the pause screen
+                is net.minecraft.client.gui.screens.PauseScreen -> com.hhfps.client.lobby.LobbyWorld.inLobby
                 else -> false
             }
             if (replace) {

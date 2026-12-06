@@ -86,7 +86,14 @@ object WeaponBarLayer {
         if (ClientState.inMatch) return true
         val mc = Minecraft.getInstance()
         val level = mc.level ?: return false
-        return level.dimension().location().toString() == "hhfps:range"
+        val dim = level.dimension().location().toString()
+        if (dim == "hhfps:range") return true
+        // the lobby world also hosts the range: it sits at a fixed X offset from the menu deck
+        if (mc.hasSingleplayerServer() && dim == com.hhfps.common.lobby.LobbyArena.DIMENSION) {
+            val player = mc.player ?: return false
+            return kotlin.math.abs(player.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
+        }
+        return false
     }
 
     private fun specialEquipped(player: net.minecraft.world.entity.player.Player): String? =

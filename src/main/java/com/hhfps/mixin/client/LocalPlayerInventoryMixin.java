@@ -1,5 +1,6 @@
 package com.hhfps.mixin.client;
 
+import com.hhfps.client.refit.RefitSession;
 import com.hhfps.client.refit.VirtualRefit;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Inventory;
@@ -14,7 +15,8 @@ public class LocalPlayerInventoryMixin {
 
     @Inject(method = "getInventory", at = @At("HEAD"), cancellable = true, require = 0)
     private void hhfps$virtualInventory(CallbackInfoReturnable<Inventory> cir) {
-        Inventory inv = VirtualRefit.INSTANCE.inventory();
+        Inventory inv = RefitSession.INSTANCE.inventoryFor((LocalPlayer) (Object) this);
+        if (inv == null) inv = VirtualRefit.INSTANCE.inventory();
         if (inv != null) {
             cir.setReturnValue(inv);
         }

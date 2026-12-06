@@ -13,7 +13,7 @@ public class ClientMessageUnloadMixin {
 
     @Inject(method = "<init>(ILcom/tacz/guns/api/item/attachment/AttachmentType;)V", at = @At("RETURN"), remap = false, require = 0)
     private void hhfps$recordUnload(int slot, AttachmentType type, CallbackInfo ci) {
-        VirtualRefit.INSTANCE.recordUnload(type == null ? null : type.toString().toLowerCase());
+        VirtualRefit.INSTANCE.recordUnload(type == null ? null : type.getSerializedName());
         VirtualRefit.INSTANCE.applyCaptured();
     }
 }

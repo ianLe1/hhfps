@@ -17,18 +17,25 @@ object RangeArena {
     const val CZ = 0
     const val HALF = 32
 
+    /**
+     * X offset used when the range is hosted inside the local lobby world: same dimension as the
+     * menu, so entering the range is a plain teleport instead of a dimension change (instant).
+     */
+    const val LOBBY_ORIGIN_X = 512
+
     /** Where the player lands ("firing line"). */
-    fun spawnPos(): BlockPos = BlockPos(CX, CY + 1, CZ + 8)
+    fun spawnPos(originX: Int = CX): BlockPos = BlockPos(originX, CY + 1, CZ + 8)
 
-    private var built = false
+    private val built = HashSet<String>()
 
-    fun buildIfNeeded(level: ServerLevel) {
-        if (built) return
-        build(level)
-        built = true
+    fun buildIfNeeded(level: ServerLevel, originX: Int = CX) {
+        val key = level.dimension().location().toString() + "@" + originX
+        if (!built.add(key)) return
+        build(level, originX)
     }
 
-    fun build(level: ServerLevel) {
+    fun build(level: ServerLevel, originX: Int = CX) {
+        val cx = originX
         val deck = Blocks.SMOOTH_STONE.defaultBlockState()
         val line = Blocks.POLISHED_BLACKSTONE.defaultBlockState()
         val wall = Blocks.SMOOTH_STONE_SLAB.defaultBlockState()
@@ -37,15 +44,15 @@ object RangeArena {
         // deck
         for (x in -HALF..HALF) {
             for (z in -HALF..HALF) {
-                level.setBlock(BlockPos(CX + x, CY, CZ + z), deck, 2)
-                for (y in 1..6) level.setBlock(BlockPos(CX + x, CY + y, CZ + z), air, 2)
+                level.setBlock(BlockPos(cx + x, CY, CZ + z), deck, 2)
+                for (y in 1..6) level.setBlock(BlockPos(cx + x, CY + y, CZ + z), air, 2)
             }
         }
         // firing line strip (z = +8)
-        for (x in -6..6) level.setBlock(BlockPos(CX + x, CY + 1, CZ + 8), line, 2)
+        for (x in -6..6) level.setBlock(BlockPos(cx + x, CY + 1, CZ + 8), line, 2)
         // bench markers
         for (x in intArrayOf(-10, 10)) {
-            level.setBlock(BlockPos(CX + x, CY + 1, CZ + 10), Blocks.BARRIER.defaultBlockState(), 2)
+            level.setBlock(BlockPos(cx + x, CY + 1, CZ + 10), Blocks.BARRIER.defaultBlockState(), 2)
         }
 
         // three lanes: target walls at 12 / 24 / 36 blocks (north = -z)
@@ -55,7 +62,7 @@ object RangeArena {
             val size = 3 + lane // wider target the further away
             for (dx in -size..size) {
                 for (dy in 1..size + 1) {
-                    val pos = BlockPos(CX + dx, CY + dy, z)
+                    val pos = BlockPos(cx + dx, CY + dy, z)
                     val state: BlockState = when {
                         dy == size + 1 -> Blocks.GLOWSTONE.defaultBlockState()
                         (dx + dy) % 2 == 0 -> Blocks.TARGET.defaultBlockState()
@@ -66,37 +73,38 @@ object RangeArena {
             }
             // side walls of the lane
             for (zz in z..CZ + 8) {
-                level.setBlock(BlockPos(CX - size - 1, CY + 1, zz), wall, 2)
-                level.setBlock(BlockPos(CX + size + 1, CY + 1, zz), wall, 2)
+                level.setBlock(BlockPos(cx - size - 1, CY + 1, zz), wall, 2)
+                level.setBlock(BlockPos(cx + size + 1, CY + 1, zz), wall, 2)
             }
         }
 
         // ammo crates (visual only; ammo is refilled by the service)
         for (z in intArrayOf(CZ + 4, CZ + 2)) {
-            level.setBlock(BlockPos(CX - 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
-            level.setBlock(BlockPos(CX + 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
+            level.setBlock(BlockPos(cx - 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
+            level.setBlock(BlockPos(cx + 8, CY + 1, z), Blocks.BARREL.defaultBlockState(), 2)
         }
         // TaCZ gun smith table right behind the firing line: right-click it to mod your gun
         if (net.minecraft.core.registries.BuiltInRegistries.BLOCK.containsKey(net.minecraft.resources.ResourceLocation.parse("tacz:gun_smith_table"))) {
             val table = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("tacz:gun_smith_table"))
-            level.setBlock(BlockPos(CX + 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
-            level.setBlock(BlockPos(CX - 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
+            level.setBlock(BlockPos(cx + 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
+            level.setBlock(BlockPos(cx - 4, CY + 1, CZ + 10), table.defaultBlockState(), 2)
         }
 
         // light the deck
         for (x in intArrayOf(-20, -12, 0, 12, 20)) {
             for (z in intArrayOf(CZ - 4, CZ + 12)) {
-                level.setBlock(BlockPos(CX + x, CY + 6, CZ + z), Blocks.GLOWSTONE.defaultBlockState(), 2)
+                level.setBlock(BlockPos(cx + x, CY + 6, CZ + z), Blocks.GLOWSTONE.defaultBlockState(), 2)
             }
         }
     }
 
-    fun clear(level: ServerLevel) {
-        built = false
+    fun clear(level: ServerLevel, originX: Int = CX) {
+        built.clear()
+        val cx = originX
         val air = Blocks.AIR.defaultBlockState()
         for (x in -HALF..HALF) {
             for (z in -HALF..HALF) {
-                for (y in 0..8) level.setBlock(BlockPos(CX + x, CY + y, CZ + z), air, 2)
+                for (y in 0..8) level.setBlock(BlockPos(cx + x, CY + y, CZ + z), air, 2)
             }
         }
     }

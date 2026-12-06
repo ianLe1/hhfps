@@ -21,7 +21,7 @@ object MatchUi {
     fun handleStatus(status: HhfpsPackets.QueueStatusPayload) {
         lastStatus = status
         if (status.maps.isNotBlank()) ClientState.cachedMaps = status.maps
-        if (status.open) {
+        if (status.open && !Minecraft.getInstance().hasSingleplayerServer()) {
             LOGGER.info("opening match menu (maps={} queue={})", status.maps.count { it == '\n' } + 1, status.queueSize)
             val entries = mapEntries()
             if (selectedMap.isEmpty()) selectedMap = entries.firstOrNull()?.first ?: ""

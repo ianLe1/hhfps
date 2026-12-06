@@ -12,8 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ClientMessageRefitGunMixin {
 
     @Inject(method = "<init>(IILcom/tacz/guns/api/item/attachment/AttachmentType;)V", at = @At("RETURN"), remap = false, require = 0)
-    private void hhfps$recordRefit(int slot, int invSlot, AttachmentType type, CallbackInfo ci) {
-        VirtualRefit.INSTANCE.recordRefit(invSlot);
+    private void hhfps$recordRefit(int attachmentSlotIndex, int gunSlotIndex, AttachmentType type, CallbackInfo ci) {
+        // arg 0 is the inventory slot the clicked attachment came from (arg 1 is the held gun slot)
+        VirtualRefit.INSTANCE.recordRefit(attachmentSlotIndex);
         VirtualRefit.INSTANCE.applyCaptured();
     }
 }
