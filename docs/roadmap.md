@@ -96,27 +96,39 @@
 
 验收：✅ 改枪码生成→服务端校验→保存→进对局拿到同一套枪（已实测）。
 
-## P3 重生 + 雷达/共享标记
+## P3 重生 + 雷达/共享标记（✅ 核心完成 2026-12-05）
 
-- `SmartRespawner`（GroundSampler/LosTester + 评分，含单测）；
+- ✅ `SmartRespawner`：候选点采样（夹取到地图边界）+ 地面扫描 + 敌人 LOS 硬过滤 + 评分选点；
+  日志 `smart respawn <name>: pos=(...) fallback=false candidates=N safe=M`（实测进靶场重生正常）。
+- ✅ `RadarService`（服务端权威可见性）：每秒为每个观察者计算 `自己视野+LOS` / `队友视野共享` /
+  `枪声记忆（TACZ 子弹生成即记录，4 秒）`，只把允许显示的敌人下发给该玩家
+  （`RadarPayload`，`x|y|z|kind`）；客户端 `MatchHudLayer` 画雷达方块（朝向旋转、红点=看见、黄点=听见）。
+  纯规则在 `core/RadarRules.kt`（FOV 半角 90°、96 格上限、队友并集、声音窗口，含单测）。
 - `VisibilityService` + `ChunkMap$TrackedEntity` Mixin（路线 A）+ 射线预算；
 - `EnemyPingHub`/`SoundRadarService`/`ShareMark` + 客户端 `RadarOverlayRenderer`（Xaero 叠加层，4 类图标：队友/队友视野敌人/耳机/信号弹）；
 - 静步鞋/超感耳机/信号弹的"采集侧"实现。
 
 验收：敌人绕后接近时雷达不显示；队友可见敌人出现在我方地图；180° 前向+LOS 规则可复现验证（内置 debug 命令打印判定表）。
 
-## P4 进度系统 + 语音
+## P4 进度系统 + 语音（进度 ✅ / 语音 ⏳）
 
-- `ProgressionDao`/`Database`（SQLite→MySQL）、`GunLevelService`（Long+饱和截断）、`AssistTracker`（按伤害占比）、`RankMath`（四计数器）+ 单测（含数值膨胀边界用例 1e10）；
+- ✅ `ProgressionStore`：`config/hhfps/progression.json` 持久化 kills/deaths/matches/wins/points，
+  用 `RankMath`（10 点=1 级 / 100 级=1 三角 / 1000 三角=1 六角星 / 上限 1e10）算段位；
+  对局结束逐人结算 + 下发 `ProgressionPayload`，登录也下发；主菜单「排行 RANKS」页可看，
+  `/hhfps rank` 查看自己；客户端缓存 `progression_cache.txt` 供离线查看。
+- ⏳ `GunLevelService`（枪械等级）、`AssistTracker`（伤害占比助攻）、SQLite 迁移；
 - `AdvancementHooks`："会玩就多玩"（10^4 六角星）；
 - `RankScreen`（图标素材放 `assets/hhfps/textures/rank/`，素材来源待定）；
 - `TeamVoiceService` + `VoiceBridge`（PV BroadcastSource 路由；对局进出/掉线/换队）。
 
 验收：击杀/助攻落库正确；重启服务端数据保留；语音按队隔离（外人听不到）。
 
-## P5 特殊装备池（两批）
+## P5 特殊装备池（两批，第一批 ✅ 效果已接）
 
-- 第一批（低风险被动）：爆反装甲、磁偏转、综合补给包、静步鞋；
+- ✅ 第一批效果（`core/EquipmentRules.kt` 纯数值 + 单测，`SpecialEquipmentService` 接事件）：
+  爆反装甲（爆炸伤害 -55%）、磁偏转（15% 完全免疫子弹并打日志）、
+  综合补给包（脱战 5 秒后每秒回 1 血）、静步鞋（潜行时服务端静音 + 潜行速度 ×1.35）；
+  作用于对局与靶场内的玩家（`LivingIncomingDamageEvent` 钩子）。
 - 第二批（状态/位移/侦查）：外骨骼、起搏器（Downed 全局状态）、狂暴针剂、喷气背包、超感耳机、自爆冷罐、信号弹。
 
 验收：每件装备的"状态机 + 溢出边界 + 对应单测/调试命令"齐全；HUD（电量/磁偏转/针剂时长/冷罐圈）显示正确。

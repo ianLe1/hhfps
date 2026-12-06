@@ -47,6 +47,19 @@ object MatchCommands {
                 ),
         )
 
+        root.then(
+            Commands.literal("rank").executes { ctx ->
+                val player = ctx.source.playerOrException
+                val s = com.hhfps.common.progress.ProgressionStore.statsOf(player.gameProfile.name)
+                ok(
+                    ctx.source,
+                    "点数 ${s.points} · ${s.rankText()} · 击杀 ${s.kills} / 阵亡 ${s.deaths} · 对局 ${s.matches}（胜 ${s.wins}）",
+                )
+                com.hhfps.common.progress.ProgressionStore.sendRanking(player)
+                1
+            },
+        )
+
         root.then(Commands.literal("status").executes { ctx -> status(ctx.source) })
         root.then(Commands.literal("menu").executes { ctx -> menu(ctx.source) })
 
