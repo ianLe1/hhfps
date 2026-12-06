@@ -61,6 +61,12 @@ class LoadoutScreen(private val parent: Screen?) : Screen(Component.literal("HHF
             ClientState.onGunAttachments(gunId, cached.joinToString("\n") { (a, t) -> "$a|$t" })
             return cached
         }
+        val live = runCatching { com.hhfps.common.loadout.TaczBridge.allowedAttachments(gunId) }.getOrDefault(emptyList())
+        if (live.isNotEmpty()) {
+            ClientState.onGunAttachments(gunId, live.joinToString("\n") { (a, t) -> "$a|$t" })
+            com.hhfps.client.loadout.AttachmentCache.put(gunId, live)
+            return live
+        }
         val bundled = com.hhfps.common.loadout.BundledCatalog.attachments(gunId)
         if (bundled.isNotEmpty()) {
             ClientState.onGunAttachments(gunId, bundled.joinToString("\n") { (a, t) -> "$a|$t" })

@@ -56,6 +56,7 @@ object VirtualRefit {
         if (built == null) return false
         active = true
         stack = built
+        com.hhfps.client.refit.RefitSession.beginWith(built, 0, gunId, attachments)
         slotKey = slot
         applied = GunSpec(gunId, attachments)
         pendingRefitInvSlot = -1
@@ -137,6 +138,7 @@ object VirtualRefit {
         applied = null
         fakeInventory = null
         stack = ItemStack.EMPTY
+        com.hhfps.client.refit.RefitSession.end()
         return slotKey to spec.attachments
     }
 }

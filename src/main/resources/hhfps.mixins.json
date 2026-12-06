@@ -9,7 +9,8 @@
         "client.LocalPlayerInventoryMixin",
         "client.PacketDistributorMixin",
         "client.tacz.ClientMessageRefitGunMixin",
-        "client.tacz.ClientMessageUnloadMixin"
+        "client.tacz.ClientMessageUnloadMixin",
+        "client.tacz.GunRefitScreenMixin"
     ],
     "injectors": {
         "defaultRequire": 1

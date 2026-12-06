@@ -84,6 +84,29 @@ internal object TaczImpl {
     }
 
     /** Every attachment known to TaCZ as (id, typeName). */
+    /**
+     * Every attachment stack this gun accepts, built without needing the gun index — used to fill the
+     * refit screen's candidate inventory (main menu included).
+     */
+    fun allowedAttachmentStacks(gunId: String): List<ItemStack> {
+        val loose = buildGunLoose(com.hhfps.core.GunSpec(gunId)) ?: return emptyList()
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(loose) ?: return emptyList()
+        val out = mutableListOf<ItemStack>()
+        for ((attId, _) in allAttachments()) {
+            val rl = ResourceLocation.tryParse(attId) ?: continue
+            val stack = com.tacz.guns.api.item.builder.AttachmentItemBuilder.create().setId(rl).build() ?: continue
+            if (runCatching { gun.allowAttachment(loose, stack) }.getOrDefault(false)) out += stack
+        }
+        return out
+    }
+
+    fun buildAttachmentStack(attId: String): ItemStack? {
+        val rl = ResourceLocation.tryParse(attId) ?: return null
+        return runCatching {
+            com.tacz.guns.api.item.builder.AttachmentItemBuilder.create().setId(rl).build()
+        }.getOrNull()
+    }
+
     fun allAttachments(): List<Pair<String, String>> =
         com.tacz.guns.api.TimelessAPI.getAllCommonAttachmentIndex()
             .map { it.key.toString() to it.value.type.serializedName }

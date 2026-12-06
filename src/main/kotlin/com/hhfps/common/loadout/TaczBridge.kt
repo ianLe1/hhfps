@@ -23,6 +23,13 @@ object TaczBridge {
 
     fun isAttachment(id: String): Boolean = available && runCatching { TaczImpl.isAttachment(id) }.getOrDefault(false)
 
+    /** Ready-made attachment stacks the gun accepts (refit screen candidate list). */
+    fun allowedAttachmentsLoose(gunId: String): List<ItemStack> =
+        if (!available) emptyList() else runCatching { TaczImpl.allowedAttachmentStacks(gunId) }.getOrDefault(emptyList())
+
+    fun buildAttachment(attId: String): ItemStack? =
+        if (!available) null else runCatching { TaczImpl.buildAttachmentStack(attId) }.getOrNull()
+
     fun allowedAttachments(gunId: String): List<Pair<String, String>> =
         if (!available) emptyList() else runCatching { TaczImpl.allowedAttachments(gunId) }.getOrDefault(emptyList())
 

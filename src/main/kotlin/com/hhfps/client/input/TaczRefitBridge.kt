@@ -21,6 +21,8 @@ internal object TaczRefitBridge {
         val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return false
         val gunId = gun.getGunId(stack)
         if (gunId == null || gunId.path.isEmpty()) return false
+        // provide the complete candidate list for this gun, then open TaCZ's screen
+        com.hhfps.client.refit.RefitSession.begin(stack, player.inventory.selected)
         net.minecraft.client.Minecraft.getInstance().setScreen(com.tacz.guns.client.gui.GunRefitScreen())
         return true
     }

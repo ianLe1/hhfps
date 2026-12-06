@@ -270,6 +270,13 @@ object HhfpsClient {
         // When TaCZ's refit screen closes in virtual mode, persist what was configured there.
         NeoForge.EVENT_BUS.addListener<ScreenEvent.Closing> { event ->
             val name = event.screen?.javaClass?.name
+            if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.RefitSession.isActive() &&
+                !com.hhfps.client.refit.VirtualRefit.isActive()
+            ) {
+                // in-game path: TACZ already applied the change server-side; just end the session
+                val result = com.hhfps.client.refit.RefitSession.end()
+                com.hhfps.HhfpsMod.LOGGER.info("refit session closed (in-game): {}", result?.second)
+            }
             if (name == "com.tacz.guns.client.gui.GunRefitScreen" && com.hhfps.client.refit.VirtualRefit.isActive()) {
                 val result = com.hhfps.client.refit.VirtualRefit.close()
                 if (result != null) {
