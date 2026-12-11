@@ -178,6 +178,7 @@ object MatchmakerClient {
                 LOGGER.warn("matchmaker request failed: {}", it.message)
                 phase = Phase.IDLE
                 message = "匹配服务不可用（服务器未启动或端口不通）"
+                com.hhfps.client.ClientState.lastNotice = message
                 busy = false
                 null
             }

@@ -53,6 +53,9 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
 
         NeoForge.EVENT_BUS.addListener<ServerStartingEvent> { MatchEvents.onServerStarting(it) }
         NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { MatchEvents.onServerStopping(it) }
+        // the local lobby world is deleted and rebuilt between matchmaking attempts: its arena
+        // guard has to die with the world, or the fresh world has no deck and the player falls
+        NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { com.hhfps.common.lobby.LobbyArena.reset() }
         NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { MatchEvents.onServerTick(it) }
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { MatchCommands.register(it) }
         NeoForge.EVENT_BUS.addListener<LivingDeathEvent> { MatchEvents.onDeath(it) }

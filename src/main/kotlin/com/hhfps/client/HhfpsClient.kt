@@ -81,7 +81,7 @@ object HhfpsClient {
         if (mc.screen is com.hhfps.client.screen.HhfpsMainMenuScreen && mc.connection == null &&
             com.hhfps.client.MatchmakerClient.phase != com.hhfps.client.MatchmakerClient.Phase.ASSIGNED
         ) {
-            com.hhfps.client.lobby.LobbyWorld.resume()
+            com.hhfps.client.lobby.LobbyWorld.resumeIfIdle()
         }
         if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
             ClientState.pendingRangeEntry = false

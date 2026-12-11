@@ -503,9 +503,13 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
             MatchmakerClient.Phase.IDLE -> {
                 // drop the local lobby world now: the connect that follows a match must not have to
                 // shut an integrated server down (that is what looked like a black screen)
-                com.hhfps.client.lobby.LobbyWorld.leaveForMatch()
-                com.hhfps.client.ClientState.lastNotice = null
-                MatchmakerClient.join(name, "")
+                com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
+                    // the teardown screen must always hand over to a real screen, even when the
+                    // matchmaker is unreachable (otherwise the client sits on it forever)
+                    runCatching { Minecraft.getInstance().setScreen(HhfpsMainMenuScreen()) }
+                    com.hhfps.client.ClientState.lastNotice = null
+                    MatchmakerClient.join(name, "")
+                }
             }
         }
     }

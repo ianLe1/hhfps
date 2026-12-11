@@ -61,6 +61,21 @@ object LobbyWorld {
         suppressed = false
     }
 
+    /** Grace period after an explicit match attempt: the 2D menu owns the screen that long. */
+    private const val IDLE_REBUILD_DELAY_MS = 8_000L
+
+    /**
+     * Bring the 3D menu back only when the player is genuinely idle: rebuilding the world on the
+     * tick right after a teardown threw them out of the queue and into a half-built world.
+     */
+    fun resumeIfIdle(): Boolean {
+        if (!suppressed) return true
+        if (System.currentTimeMillis() - suppressedAt < IDLE_REBUILD_DELAY_MS) return false
+        if (com.hhfps.client.MatchmakerClient.phase != com.hhfps.client.MatchmakerClient.Phase.IDLE) return false
+        suppressed = false
+        return true
+    }
+
     /**
      * Leave the local lobby world *before* a match connection starts.
      *
@@ -68,14 +83,37 @@ object LobbyWorld {
      * a dark ProgressScreen on screen. Doing that at match time looked like a black screen right
      * after matching, so it is done here instead - while the player is already waiting in the queue.
      */
-    fun leaveForMatch() {
-        if (!enabled()) return
+    /**
+     * Leave the local world before queueing **without** blocking the render thread.
+     *
+     * Vanilla `Minecraft#disconnect()` spins on `integratedServer.isShutdown()` while calling
+     * `runTick(false)`, i.e. it renders nothing — with a lobby world that has to be saved, that is the
+     * black screen players see after pressing 匹配. So the server is stopped on a worker thread first
+     * (with [LocalTeardownScreen] drawing frames), and vanilla teardown then runs with nothing left to
+     * wait for: the spin exits immediately and [onDone] continues to matchmaking.
+     */
+    fun leaveForMatch(onDone: () -> Unit) {
         val mc = Minecraft.getInstance()
-        if (mc.level == null || !mc.hasSingleplayerServer()) return
+        if (!enabled() || mc.level == null || !mc.hasSingleplayerServer()) {
+            onDone()
+            return
+        }
+        val server = mc.singleplayerServer ?: run { onDone(); return }
         suppress()
-        HhfpsMod.LOGGER.info("lobby: leaving the local world before matchmaking")
-        runCatching { mc.disconnect() }
-            .onFailure { HhfpsMod.LOGGER.warn("lobby: leaveForMatch failed: {}", it.toString()) }
+        HhfpsMod.LOGGER.info("lobby: stopping the integrated server off-thread before matchmaking")
+        val screen = LocalTeardownScreen()
+        mc.setScreen(screen)
+        java.util.concurrent.CompletableFuture.runAsync {
+            runCatching { server.halt(true) }
+                .onFailure { HhfpsMod.LOGGER.warn("lobby: server halt failed: {}", it.toString()) }
+            mc.execute {
+                HhfpsMod.LOGGER.info("lobby: integrated server is down, running vanilla teardown")
+                runCatching { mc.disconnect(screen) }
+                    .onFailure { HhfpsMod.LOGGER.warn("lobby: teardown failed: {}", it.toString()) }
+                HhfpsMod.LOGGER.info("lobby: local world torn down, continuing to matchmaking")
+                runCatching { onDone() }
+            }
+        }
     }
 
     /**
@@ -96,10 +134,15 @@ object LobbyWorld {
         if (mc.level == null) {
             inLobby = false
             restoreCamera(mc)
-            // a connection attempt is in flight: a fresh lobby world here would swallow it
+            // Queued / assigned / connecting: a fresh lobby world here would drag the player back
+            // into the 3D menu and swallow the match connection, so stay away until the queue is over.
             if (suppressed) {
-                if (System.currentTimeMillis() - suppressedAt > 20_000L) suppressed = false
-                return
+                val idle = com.hhfps.client.MatchmakerClient.phase == com.hhfps.client.MatchmakerClient.Phase.IDLE
+                if (idle && System.currentTimeMillis() - suppressedAt > IDLE_REBUILD_DELAY_MS) {
+                    suppressed = false   // the queue never took off (service down): lobby may come back
+                } else {
+                    return
+                }
             }
             if (launching) {
                 // watchdog: a stuck world load must never leave the player on a blank screen

@@ -28,6 +28,15 @@ object LobbyArena {
         built = true
     }
 
+    /**
+     * The guard is per world, not per JVM: the local lobby world is deleted and recreated between
+     * matchmaking attempts, and a stale `built` would leave the fresh world deck-less — the player
+     * then gets placed over nothing and falls into the void.
+     */
+    fun reset() {
+        built = false
+    }
+
     fun build(level: ServerLevel) {
         val deck = Blocks.SMOOTH_STONE.defaultBlockState()
         val edge = Blocks.POLISHED_BLACKSTONE.defaultBlockState()

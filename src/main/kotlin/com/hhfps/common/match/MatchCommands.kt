@@ -102,6 +102,32 @@ object MatchCommands {
                         ),
                 )
                 .then(
+                    Commands.literal("equip")
+                        .then(
+                            Commands.argument("special", StringArgumentType.word())
+                                .executes { ctx ->
+                                    val player = ctx.source.playerOrException
+                                    val id = StringArgumentType.getString(ctx, "special")
+                                    if (id == "none") {
+                                        player.persistentData.remove("hhfps_special_equip")
+                                        com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
+                                        ok(ctx.source, "特殊装备已清空")
+                                        return@executes 1
+                                    }
+                                    val normalized = if (id.contains(":")) id else "hhfps:$id"
+                                    if (!com.hhfps.core.SpecialEquipment.isValid(normalized)) {
+                                        ctx.source.sendFailure(net.minecraft.network.chat.Component.literal("未知特殊装备: $normalized"))
+                                        return@executes 0
+                                    }
+                                    player.persistentData.putString("hhfps_special_equip", normalized)
+                                    com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
+                                    player.persistentData.putString("hhfps_special_equip", normalized)
+                                    ok(ctx.source, "特殊装备已设为 ${com.hhfps.core.SpecialEquipment.displayNameOf(normalized)}")
+                                    1
+                                },
+                        ),
+                )
+                .then(
                     Commands.literal("genmap")
                         .then(
                             Commands.argument("map", StringArgumentType.greedyString())
