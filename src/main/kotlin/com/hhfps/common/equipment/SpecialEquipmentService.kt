@@ -44,6 +44,9 @@ object SpecialEquipmentService {
 
     private val lastJump = HashMap<java.util.UUID, Long>()
 
+    /** 起搏器: player uuid -> game time the downed phase started */
+    private val downedAt = HashMap<UUID, Long>()
+
     /**
      * 静步鞋: while sneak-walking, jumps cannot be chained. Returns true when this jump must be
      * cancelled (the caller zeroes the vertical velocity).
@@ -214,17 +217,55 @@ object SpecialEquipmentService {
     }
 
     /** 2. 起搏器: lethal hit -> 2s self revive ending at 1 HP, once per loadout. */
+    /**
+     * 2. 战术体内起搏器: a lethal hit does not kill the wearer — they go down for
+     * [EquipmentRules.DEFIB_REVIVE_SECONDS] seconds and get back up with 1 health.
+     * Returns true when the incoming damage must be cancelled.
+     */
     fun trySelfRevive(player: ServerPlayer, amount: Float): Boolean {
-        if (equipped(player) != "hhfps:defibrillator") return false
-        if (player.persistentData.getBoolean(DEFIB_KEY)) return false
+        val used = player.persistentData.getBoolean(DEFIB_KEY)
+        if (!EquipmentRules.shouldEnterDowned(equipped(player), used)) return false
         if (amount < player.health) return false
+        if (downedAt.containsKey(player.uuid)) return false
         player.persistentData.putBoolean(DEFIB_KEY, true)
-        player.setHealth(EquipmentRules.DEFIB_HEALTH_AFTER.coerceAtLeast(1f))
-        player.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EquipmentRules.DEFIB_REVIVE_SECONDS * 20, 3))
-        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, EquipmentRules.DEFIB_REVIVE_SECONDS * 20, 0))
-        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("起搏器：自救中（2 秒）"))
-        HhfpsMod.LOGGER.info("defibrillator: {} self-revived", player.gameProfile.name)
+        downedAt[player.uuid] = player.level().gameTime
+        player.setHealth(EquipmentRules.DEFIB_DOWNED_HEALTH)
+        val ticks = EquipmentRules.DEFIB_DOWNED_TICKS
+        player.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ticks, 6))
+        player.addEffect(MobEffectInstance(MobEffects.BLINDNESS, ticks, 0))
+        player.addEffect(MobEffectInstance(MobEffects.WEAKNESS, ticks, 4))
+        player.addEffect(MobEffectInstance(MobEffects.DIG_SLOWDOWN, ticks, 3))
+        player.displayClientMessage(
+            net.minecraft.network.chat.Component.literal("起搏器：倒地 ${EquipmentRules.DEFIB_REVIVE_SECONDS} 秒后自救"), true,
+        )
+        HhfpsMod.LOGGER.info("defibrillator: {} went down", player.gameProfile.name)
         return true
+    }
+
+    fun isDowned(player: ServerPlayer): Boolean = downedAt.containsKey(player.uuid)
+
+    /** Called once per second: finishes the downed phase and hands back 1 health. */
+    fun tickDowned() {
+        if (downedAt.isEmpty()) return
+        val done = downedAt.filter { (uuid, at) ->
+            val level = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer()
+                ?.playerList?.getPlayer(uuid)?.level()
+            val now = level?.gameTime ?: return@filter false
+            EquipmentRules.downedTicksLeft(at, now) <= 0
+        }
+        for (uuid in done.keys) {
+            downedAt.remove(uuid)
+            val player = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer()
+                ?.playerList?.getPlayer(uuid) ?: continue
+            if (!player.isAlive) continue
+            player.removeEffect(MobEffects.MOVEMENT_SLOWDOWN)
+            player.removeEffect(MobEffects.BLINDNESS)
+            player.removeEffect(MobEffects.WEAKNESS)
+            player.removeEffect(MobEffects.DIG_SLOWDOWN)
+            player.setHealth(EquipmentRules.DEFIB_HEALTH_AFTER)
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("起搏器：自救成功（1 血）"), true)
+            HhfpsMod.LOGGER.info("defibrillator: {} got back up with 1 health", player.gameProfile.name)
+        }
     }
 
     /** 3. 综合补给包: a kill refills health (and the magazine). */
@@ -237,6 +278,7 @@ object SpecialEquipmentService {
 
     /** 9. 自爆冷罐: freeze + slow every enemy in a 5 block ring for 5s. */
     fun onDeath(player: ServerPlayer) {
+        downedAt.remove(player.uuid)
         if (equipped(player) == "hhfps:blast_canister") {
             val level = player.level()
             for (other in level.players()) {
@@ -301,6 +343,7 @@ object SpecialEquipmentService {
     fun displayName(id: String?): String = if (id == null) "无" else SpecialEquipment.displayNameOf(id)
 
     fun resetForNewLoadout(player: ServerPlayer) {
+        downedAt.remove(player.uuid)
         player.persistentData.putBoolean(DEFIB_KEY, false)
         player.persistentData.remove(BATTERY_KEY)
         player.persistentData.remove(DEFLECT_KEY)

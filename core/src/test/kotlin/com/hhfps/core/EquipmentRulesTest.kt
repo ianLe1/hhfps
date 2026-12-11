@@ -96,6 +96,22 @@ class EquipmentRulesTest {
     }
 
     @Test
+    fun defibrillatorDownedState() {
+        val defib = "hhfps:defibrillator"
+        assertTrue(EquipmentRules.shouldEnterDowned(defib, alreadyUsed = false))
+        assertFalse(EquipmentRules.shouldEnterDowned(defib, alreadyUsed = true))
+        assertFalse(EquipmentRules.shouldEnterDowned(null, alreadyUsed = false))
+        assertEquals(40, EquipmentRules.DEFIB_DOWNED_TICKS)
+        assertEquals(1.0f, EquipmentRules.DEFIB_HEALTH_AFTER)
+        assertTrue(EquipmentRules.DEFIB_DOWNED_HEALTH > 0f)
+        // countdown: full window at entry, zero once it elapses, never negative
+        assertEquals(EquipmentRules.DEFIB_DOWNED_TICKS, EquipmentRules.downedTicksLeft(100, 100))
+        assertEquals(20, EquipmentRules.downedTicksLeft(100, 120))
+        assertEquals(0, EquipmentRules.downedTicksLeft(100, 140))
+        assertEquals(0, EquipmentRules.downedTicksLeft(100, 9999))
+    }
+
+    @Test
     fun silentBootsBlockChainedSneakJumps() {
         val boots = "hhfps:silent_boots"
         val lock = EquipmentRules.SILENT_BOOTS_JUMP_LOCK_TICKS

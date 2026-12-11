@@ -15,6 +15,10 @@ object EquipmentRules {
     // ---- 2. 起搏器 defibrillator: self-revive takes 2s and ends with 1 HP
     const val DEFIB_REVIVE_SECONDS = 2
     const val DEFIB_HEALTH_AFTER = 1.0f
+    /** 起搏器: 倒地阶段持续的 tick 数，结束时才回 1 血。 */
+    const val DEFIB_DOWNED_TICKS = DEFIB_REVIVE_SECONDS * 20
+    /** 起搏器: 倒地期间保持的血量（不能是 0，否则立刻判死）。 */
+    const val DEFIB_DOWNED_HEALTH = 0.5f
 
     // ---- 3. 综合补给包 supply_pack: kill => full heal; 20s out of combat => full heal + ammo
     const val SUPPLY_OOC_SECONDS = 20
@@ -98,6 +102,16 @@ object EquipmentRules {
 
     fun revealDistance(equipped: String?): Double =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_REVEAL_DISTANCE else RadarRules.MAX_REVEAL_DISTANCE
+
+    /** 起搏器: a lethal hit puts the wearer into the downed state once per life. */
+    fun shouldEnterDowned(equipped: String?, alreadyUsed: Boolean): Boolean =
+        equipped == "hhfps:defibrillator" && !alreadyUsed
+
+    /** Ticks left before the downed wearer gets back up (never negative). */
+    fun downedTicksLeft(enteredAt: Long, now: Long): Int {
+        val elapsed = now - enteredAt
+        return (DEFIB_DOWNED_TICKS - elapsed).coerceIn(0, DEFIB_DOWNED_TICKS.toLong()).toInt()
+    }
 
     /** 爆反装甲: 10% of incoming hits are converted into healing instead. */
     fun reactiveHeals(equipped: String?, roll: Double): Boolean =

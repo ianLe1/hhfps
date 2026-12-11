@@ -78,6 +78,15 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
+        // 起搏器倒地期间不能开枪（右键开火/瞄准一律拦下）
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.isDowned(player)) event.isCanceled = true
+        }
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.isDowned(player)) event.isCanceled = true
+        }
         // 静步鞋: no chained jumps while sneak-walking (cancel the jump impulse)
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent> { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
