@@ -504,9 +504,17 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 // drop the local lobby world now: the connect that follows a match must not have to
                 // shut an integrated server down (that is what looked like a black screen)
                 com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
-                    // the teardown screen must always hand over to a real screen, even when the
-                    // matchmaker is unreachable (otherwise the client sits on it forever)
-                    runCatching { Minecraft.getInstance().setScreen(HhfpsMainMenuScreen()) }
+                    val mc = Minecraft.getInstance()
+                    // keep the dark progress screen: dropping back to the 2D menu for the moment
+                    // between the teardown and the connect flashes the menu background
+                    val progress = mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen
+                    if (progress != null) {
+                        progress.matchmaking = true
+                        progress.phaseText = "正在进入匹配…"
+                        progress.subText = "向匹配服务排队"
+                    } else {
+                        runCatching { mc.setScreen(HhfpsMainMenuScreen()) }
+                    }
                     com.hhfps.client.ClientState.lastNotice = null
                     MatchmakerClient.join(name, "")
                 }

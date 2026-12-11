@@ -77,6 +77,14 @@ object HhfpsClient {
             rangeRequested = true
             com.hhfps.client.ClientState.pendingRangeEntry = true
         }
+        // matchmaking progress screen: hand over to the menu when the queue dies, never leave it stuck
+        (mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen)?.let { progress ->
+            if (progress.matchmaking) {
+                val phase = com.hhfps.client.MatchmakerClient.phase
+                val stuck = progress.matchmakingTicks > 40 && phase == com.hhfps.client.MatchmakerClient.Phase.IDLE
+                if (stuck) mc.setScreen(com.hhfps.client.screen.HhfpsMainMenuScreen())
+            }
+        }
         // back on the menu with no pending connection: the lobby world may come back
         if (mc.screen is com.hhfps.client.screen.HhfpsMainMenuScreen && mc.connection == null &&
             com.hhfps.client.MatchmakerClient.phase != com.hhfps.client.MatchmakerClient.Phase.ASSIGNED
