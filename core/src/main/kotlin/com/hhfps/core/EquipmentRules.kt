@@ -38,6 +38,9 @@ object EquipmentRules {
     const val CANISTER_FREEZE_SECONDS = 5
 
     // ---- 10. 信号弹 flare: 20s marker, shares nearby enemies with the team
+    /** 静步鞋: minimum ticks between two jumps while sneak-walking. */
+    const val SILENT_BOOTS_JUMP_LOCK_TICKS = 12
+
     const val FLARE_LIFETIME_SECONDS = 20
     const val FLARE_REVEAL_RADIUS = 12.0
 
@@ -75,6 +78,23 @@ object EquipmentRules {
 
     fun soundMemorySeconds(equipped: String?): Int =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_SOUND_MEMORY_SECONDS else RadarRules.SOUND_MEMORY_SECONDS
+
+    /**
+     * 超感耳机: an enemy is revealed when their sound is reachable, i.e. inside the headset's
+     * listening radius, regardless of field of view or walls.
+     */
+    fun hypersenseReveals(equipped: String?, secondsSinceSound: Int, distance: Double): Boolean {
+        if (equipped != "hhfps:hypersense_headset") return false
+        if (distance < 0 || distance > HYPERSENSE_REVEAL_DISTANCE) return false
+        return secondsSinceSound in 0..HYPERSENSE_SOUND_MEMORY_SECONDS
+    }
+
+    /** 静步鞋: while sneak-walking jumps cannot be chained (used by the jump guard). */
+    fun sneakJumpBlocked(equipped: String?, sneaking: Boolean, ticksSinceLastJump: Int): Boolean {
+        if (equipped != "hhfps:silent_boots") return false
+        if (!sneaking) return false
+        return ticksSinceLastJump in 0..SILENT_BOOTS_JUMP_LOCK_TICKS
+    }
 
     fun revealDistance(equipped: String?): Double =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_REVEAL_DISTANCE else RadarRules.MAX_REVEAL_DISTANCE

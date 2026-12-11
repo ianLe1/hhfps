@@ -42,6 +42,21 @@ object SpecialEquipmentService {
 
     fun isEquipped(player: ServerPlayer, id: String): Boolean = equipped(player) == id
 
+    private val lastJump = HashMap<java.util.UUID, Long>()
+
+    /**
+     * 静步鞋: while sneak-walking, jumps cannot be chained. Returns true when this jump must be
+     * cancelled (the caller zeroes the vertical velocity).
+     */
+    fun onJump(player: ServerPlayer): Boolean {
+        val now = player.level().gameTime
+        val previous = lastJump[player.uuid]
+        lastJump[player.uuid] = now
+        if (previous == null) return false
+        val since = (now - previous).toInt()
+        return EquipmentRules.sneakJumpBlocked(equipped(player), player.isShiftKeyDown, since.coerceAtLeast(0))
+    }
+
     // ---- per-second upkeep ----
 
     fun tick(player: ServerPlayer, tick: Int) {

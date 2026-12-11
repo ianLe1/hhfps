@@ -78,6 +78,16 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
+        // 静步鞋: no chained jumps while sneak-walking (cancel the jump impulse)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.onJump(player)) {
+                val motion = player.deltaMovement
+                player.deltaMovement = net.minecraft.world.phys.Vec3(motion.x * 0.3, 0.0, motion.z * 0.3)
+                player.hasImpulse = true
+                player.resetFallDistance()
+            }
+        }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> {
             MatchEvents.onLogin(it)
             (it.entity as? net.minecraft.server.level.ServerPlayer)?.let { p ->
