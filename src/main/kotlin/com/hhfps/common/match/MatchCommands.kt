@@ -62,6 +62,17 @@ object MatchCommands {
 
         root.then(Commands.literal("status").executes { ctx -> status(ctx.source) })
         root.then(Commands.literal("menu").executes { ctx -> menu(ctx.source) })
+        root.then(
+            Commands.literal("flare").executes { ctx ->
+                val player = ctx.source.playerOrException
+                if (com.hhfps.common.equipment.SpecialEquipmentService.throwFlare(player)) {
+                    ctx.source.sendSuccess({ net.minecraft.network.chat.Component.literal("信号弹已投出") }, false)
+                } else {
+                    ctx.source.sendFailure(net.minecraft.network.chat.Component.literal("现在不能投信号弹（需要装备信号弹且上一发已熄灭）"))
+                }
+                1
+            },
+        )
 
         root.then(
             Commands.literal("reload")

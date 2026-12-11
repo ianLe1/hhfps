@@ -28,13 +28,20 @@ object SpecialEquipmentService {
     private const val DEFLECT_KEY = "hhfps_deflect_chance"
     private const val DEFIB_KEY = "hhfps_defib_used"
     private const val MOD_SPEED = "hhfps:equip_speed"
+    /** 信号弹投掷射程（格）：命中方块即落地。 */
+    private const val FLARE_THROW_RANGE = 24.0
 
     private val lastDamageAt = HashMap<UUID, Long>()
     private val lastJetAt = HashMap<UUID, Boolean>()          // true = jet already used this airtime
     private val rageLastHit = HashMap<UUID, Long>()
 
-    /** Flare markers: (level, pos, expiresAtGameTime, ownerUuid) */
-    private data class Flare(val pos: Vec3, val expiresAt: Long, val owner: UUID)
+    /** Flare markers: (level, landing pos, expiresAtGameTime, ownerUuid, decorative entity) */
+    private data class Flare(
+        val pos: Vec3,
+        val expiresAt: Long,
+        val owner: UUID,
+        val decor: net.minecraft.world.entity.item.ItemEntity?,
+    )
     private val flares = mutableListOf<Pair<ServerLevel, Flare>>()
 
     fun equipped(player: ServerPlayer): String? =
@@ -71,7 +78,7 @@ object SpecialEquipmentService {
             "hhfps:silent_boots" -> silentBootsTick(player)
             "hhfps:jet_pack" -> jetPackTick(player)
             "hhfps:supply_pack" -> supplyTick(player)
-            "hhfps:flare" -> flareTick(player)
+            "hhfps:flare" -> clearSpeedModifier(player)
             else -> clearSpeedModifier(player)
         }
         if (item != "hhfps:exoskeleton") clearSpeedModifier(player)
@@ -144,29 +151,90 @@ object SpecialEquipmentService {
         refillMagazine(player)
     }
 
-    /** 10. 信号弹: drop a 20s marker that reveals enemies around it to the whole team. */
-    private fun flareTick(player: ServerPlayer) {
+    /**
+     * 10. 信号弹: throw a physical flare along the look vector. It lands where the ray hits
+     * (max 24 blocks), stays for 20 seconds and reveals enemies around it to the whole team.
+     * Returns false when the player cannot throw right now (wrong item / one already burning).
+     */
+    fun throwFlare(player: ServerPlayer): Boolean {
+        if (equipped(player) != "hhfps:flare") return false
+        val level = player.level() as? ServerLevel ?: return false
+        val now = level.gameTime
+        val active = flares.firstOrNull { (_, f) -> f.owner == player.uuid }
+        if (active != null) {
+            player.displayClientMessage(
+                net.minecraft.network.chat.Component.literal("信号弹还在燃烧，等它熄灭再投"), true,
+            )
+            return false
+        }
+        if (flares.any { (_, f) -> f.owner == player.uuid && f.expiresAt > now }) return false
         clearSpeedModifier(player)
-        val last = flareDropAt[player.uuid] ?: Long.MIN_VALUE
-        val seconds = if (last == Long.MIN_VALUE) 999 else ((player.level().gameTime - last) / 20).toInt()
-        if (seconds < EquipmentRules.FLARE_LIFETIME_SECONDS) return
-        flareDropAt[player.uuid] = player.level().gameTime
-        val level = player.level() as? ServerLevel ?: return
-        val flare = Flare(player.position(), player.level().gameTime + EquipmentRules.FLARE_LIFETIME_SECONDS * 20L, player.uuid)
+        // raycast the throw: 24 blocks forward, stopping on the first collider
+        val eye = player.eyePosition
+        val dir = player.lookAngle.normalize()
+        val end = eye.add(dir.scale(FLARE_THROW_RANGE))
+        val ctx = net.minecraft.world.level.ClipContext(
+            eye, end,
+            net.minecraft.world.level.ClipContext.Block.COLLIDER,
+            net.minecraft.world.level.ClipContext.Fluid.NONE,
+            player,
+        )
+        val hit = level.clip(ctx)
+        val landing = if (hit.type == net.minecraft.world.phys.HitResult.Type.MISS) end else hit.location
+        val flare = Flare(
+            landing,
+            now + EquipmentRules.FLARE_LIFETIME_SECONDS * 20L,
+            player.uuid,
+            spawnFlareDecor(level, landing),
+        )
         flares += level to flare
-        level.playSound(null, player.blockPosition(), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 1.0f, 1.2f)
-        player.sendSystemMessage(net.minecraft.network.chat.Component.literal("信号弹已发射（20 秒共享标记）"))
-        HhfpsMod.LOGGER.info("flare: {} dropped a marker at {}", player.gameProfile.name, player.blockPosition())
+        level.playSound(null, player.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.0f, 1.2f)
+        level.sendParticles(
+            net.minecraft.core.particles.ParticleTypes.FLAME,
+            landing.x, landing.y + 0.4, landing.z, 24, 0.3, 0.3, 0.3, 0.02,
+        )
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal("信号弹已投出（20 秒共享标记）"), true)
+        HhfpsMod.LOGGER.info(
+            "flare: {} threw a marker to ({}, {}, {})",
+            player.gameProfile.name, landing.x, landing.y, landing.z,
+        )
+        return true
     }
 
-    private val flareDropAt = HashMap<UUID, Long>()
+    /** The visible part of a flare: an item entity that cannot be picked up and never despawns. */
+    private fun spawnFlareDecor(level: ServerLevel, pos: Vec3): net.minecraft.world.entity.item.ItemEntity? {
+        val item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
+            net.minecraft.resources.ResourceLocation.withDefaultNamespace("fire_charge"),
+        )
+        val stack = net.minecraft.world.item.ItemStack(item)
+        val entity = net.minecraft.world.entity.item.ItemEntity(level, pos.x, pos.y + 0.15, pos.z, stack)
+        entity.setPickUpDelay(32767)   // nobody may grab the flare; it is discarded when it burns out
+        entity.setGlowingTag(true)
+        level.addFreshEntity(entity)
+        return entity
+    }
 
     /** Called once a second: reveals enemies near any live flare to its owner's team. */
     fun tickFlares() {
         if (flares.isEmpty()) return
         val now = flares.firstOrNull()?.first?.gameTime ?: 0L
-        flares.removeIf { (level, f) -> level.gameTime > f.expiresAt }
+        flares.removeIf { (level, f) ->
+            val expired = level.gameTime > f.expiresAt
+            if (expired) {
+                f.decor?.discard()
+                level.sendParticles(
+                    net.minecraft.core.particles.ParticleTypes.LARGE_SMOKE,
+                    f.pos.x, f.pos.y + 0.3, f.pos.z, 12, 0.2, 0.2, 0.2, 0.01,
+                )
+            }
+            expired
+        }
         for ((level, flare) in flares) {
+            // burning plume so the marker stays visible on the ground
+            level.sendParticles(
+                net.minecraft.core.particles.ParticleTypes.FLAME,
+                flare.pos.x, flare.pos.y + 0.35, flare.pos.z, 6, 0.12, 0.18, 0.12, 0.01,
+            )
             val instance = com.hhfps.common.match.MatchManager.instances().firstOrNull { it.level === level }
             val owner = level.server?.playerList?.getPlayer(flare.owner)
             val team = owner?.let { instance?.teamOf(it.uuid) }

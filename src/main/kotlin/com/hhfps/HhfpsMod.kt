@@ -78,6 +78,12 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
+        // 信号弹: empty-hand right click throws it (keeps gun ADS untouched)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (!event.itemStack.isEmpty) return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.throwFlare(player)) event.isCanceled = true
+        }
         // 起搏器倒地期间不能开枪（右键开火/瞄准一律拦下）
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
