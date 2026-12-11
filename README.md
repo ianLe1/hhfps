@@ -61,3 +61,7 @@ G=$(ls -d ~/.gradle/wrapper/dists/gradle-8.14.5-bin/*/gradle-8.14.5/bin/gradle)
 - `docs/roadmap.md`：路线图与各阶段完成情况
 - `docs/architecture.md`、`docs/decisions.md`、`docs/schemas.md`：架构、决策、协议
 - `docs/known-issues.md`：踩过的坑（TaCZ 模型单位/虚拟子弹/绿葡萄变体物品/Prism 联网启动等）
+
+## 贡献
+
+提交与 PR 流程见 [CONTRIBUTING.md](CONTRIBUTING.md)（分支命名、提交信息、本地验证命令、代码约定）。
