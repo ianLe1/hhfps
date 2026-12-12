@@ -19,9 +19,12 @@ object ParkourBridge {
 
     private val maxStamina: Holder<Attribute>? by lazy { attribute("max_stamina") }
     private val staminaRecovery: Holder<Attribute>? by lazy { attribute("stamina_recovery") }
+    private val slideDeceleration: Holder<Attribute>? by lazy { attribute("slide_down_deceleration") }
 
     private val BOOST_ID: ResourceLocation =
         ResourceLocation.fromNamespaceAndPath("hhfps", "rage_stamina_recovery")
+    private val SLIDE_ID: ResourceLocation =
+        ResourceLocation.fromNamespaceAndPath("hhfps", "exo_slide_distance")
 
     private fun attribute(path: String): Holder<Attribute>? = try {
         BuiltInRegistries.ATTRIBUTE.getHolder(ResourceLocation.fromNamespaceAndPath(MOD_ID, path))
@@ -50,17 +53,43 @@ object ParkourBridge {
      * Nothing happens when ParCool is missing.
      */
     fun setRecoveryBoost(player: Player, active: Boolean) {
-        val attr = staminaRecovery ?: return
+        apply(player, staminaRecovery, BOOST_ID, 0.5, active, "recovery")
+    }
+
+    /**
+     * Exoskeleton: the spec asks for "翻滚/滑铲距离 +100%".
+     *
+     * ParCool exposes no dodge/slide *distance* attribute; the honest lever it does expose is
+     * `parcool:slide_down_deceleration` — halving the deceleration makes a slide carry about twice
+     * as far. Dodge distance is not exposed at all and would need a mixin into the action itself
+     * (documented as a known gap in docs/known-issues.md).
+     */
+    fun setSlideDistanceBoost(player: Player, active: Boolean) {
+        apply(
+            player, slideDeceleration, SLIDE_ID,
+            com.hhfps.core.EquipmentRules.EXO_SLIDE_DECELERATION_MULTIPLIER, active, "slide",
+        )
+    }
+
+    private fun apply(
+        player: Player,
+        holder: Holder<Attribute>?,
+        id: ResourceLocation,
+        amount: Double,
+        active: Boolean,
+        tag: String,
+    ) {
+        val attr = holder ?: return
         runCatching {
             val instance = player.getAttribute(attr) ?: return
-            val existing = instance.getModifier(BOOST_ID)
+            val existing = instance.getModifier(id)
             if (active && existing == null) {
                 instance.addTransientModifier(
-                    AttributeModifier(BOOST_ID, 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
+                    AttributeModifier(id, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL),
                 )
             } else if (!active && existing != null) {
-                instance.removeModifier(BOOST_ID)
+                instance.removeModifier(id)
             }
-        }.onFailure { HhfpsMod.LOGGER.debug("parkour: recovery modifier failed: {}", it.message) }
+        }.onFailure { HhfpsMod.LOGGER.debug("parkour: {} modifier failed: {}", tag, it.message) }
     }
 }

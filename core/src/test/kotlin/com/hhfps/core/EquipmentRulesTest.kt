@@ -133,4 +133,10 @@ class EquipmentRulesTest {
         assertFalse(EquipmentRules.sneakJumpBlocked(boots, false, 0))
         assertFalse(EquipmentRules.sneakJumpBlocked(null, true, 0))
     }
+
+    @Test
+    fun exoSlideDecelerationHalves() {
+        // negative ADD_MULTIPLIED_TOTAL => deceleration drops by half => roughly double the slide
+        assertEquals(-0.5, EquipmentRules.EXO_SLIDE_DECELERATION_MULTIPLIER, 1e-9)
+    }
 }

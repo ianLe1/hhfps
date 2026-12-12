@@ -9,6 +9,12 @@ object EquipmentRules {
     const val EXO_SPEED_MULTIPLIER = 2.0
     const val EXO_STAMINA_MAX_ML = 100
     const val EXO_BATTERY_CAP = EXO_STAMINA_MAX_ML * 5      // 500
+    /**
+     * 外骨骼"滑铲距离 +100%": ParCool 没有滑铲距离属性，只有 `slide_down_deceleration`。
+     * 把减速按乘算下调 50%，滑铲就能滑出大约两倍的距离。
+     */
+    const val EXO_SLIDE_DECELERATION_MULTIPLIER = -0.5
+
     const val EXO_BATTERY_MULTIPLIER = 5
     const val EXO_REGEN_PERCENT_PER_SECOND = 1.0            // of the cap
     const val EXO_DRAIN_PERCENT_PER_SECOND = 2.0            // while the bonus is being used

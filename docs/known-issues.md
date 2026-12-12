@@ -367,3 +367,15 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   `HHFPS_LOBBY=0` 可直接关闭整套 3D 背景。
 - 改枪只剩一条路径：TaCZ 的 `GunRefitScreen`。候选配件通过 `LocalPlayer#getInventory` mixin 注入
   （`RefitSession` 的候选背包），改完点击会重新打开改枪台以刷新 UI；退出时回到配装台而不是主菜单。
+
+## ParCool 的「翻滚/滑铲距离 +100%」只做到一半（2026-12）
+
+- ParCool 暴露的属性只有 `max_stamina`、`stamina_recovery`、`breakfall_damage_reduction`、`fast_run_speed`、
+  `fast_swim_speed`、`slide_down_deceleration`、`horizontal_wall_run_duration`、`charge_jump_power_scale`，
+  没有「翻滚距离」也没有「滑铲距离」。
+- 滑铲这一半用 `slide_down_deceleration` 做：`EquipmentRules.EXO_SLIDE_DECELERATION_MULTIPLIER = -0.5`
+  （`ADD_MULTIPLIED_TOTAL`），减速减半 ≈ 滑得更远，挂在 `hhfps:exo_slide_distance` 上，脱装备即时移除。
+- 翻滚距离只能改动作本身（`Dodge`/`Roll` 的 `deltaMovement` 缩放），没有公开 API，需要 mixin 进 ParCool 内部；
+  风险高于收益，暂缓并在此登记。
+- 超感耳机「同步小地图」按 `docs/decisions.md` 2.5.4 由我方 HUD 雷达承担（Xaero 无稳定标记 API），
+  不作为缺口。

@@ -85,6 +85,8 @@ object SpecialEquipmentService {
         if (item != "hhfps:silent_boots") player.isSilent = false
         // 狂暴针剂 also boosts ParCool stamina recovery; nothing to do when ParCool is absent
         com.hhfps.common.parkour.ParkourBridge.setRecoveryBoost(player, item == "hhfps:rage_serum")
+        // 外骨骼: slide further (ParCool exposes deceleration, halving it roughly doubles the slide)
+        com.hhfps.common.parkour.ParkourBridge.setSlideDistanceBoost(player, item == "hhfps:exoskeleton")
     }
 
     /** 1. 战术外骨骼: +100% speed while the battery has charge; 1%/s regen, 2%/s drain in use. */
