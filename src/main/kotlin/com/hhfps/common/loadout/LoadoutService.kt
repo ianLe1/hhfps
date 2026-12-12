@@ -115,6 +115,10 @@ object LoadoutService {
         putGun(SLOT_SECONDARY, clean.secondary)
         putGun(SLOT_TACTICAL, clean.tactical)
 
+        // Slot 4 lives in persistent data, not in the inventory, so it must be applied on every path —
+        // it used to sit below the virtual-ammo early return and therefore disappeared (外骨骼等全部失效).
+        applySpecial(player, clean.special)
+
         // virtual ammo needs no items; only fall back to physical magazines when it is disabled
         if (virtual) {
             HhfpsMod.LOGGER.info("gave loadout to {}: {} gun(s) with virtual ammo", player.gameProfile.name, given)
@@ -133,7 +137,11 @@ object LoadoutService {
                 given++
             }
         }
-        val special = clean.special
+        return given
+    }
+
+    /** Slot 4 is state, not an item: remember it and reset its runtime charge when the loadout changes. */
+    private fun applySpecial(player: ServerPlayer, special: String) {
         com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
         if (special.isNotBlank()) {
             player.persistentData.putString("hhfps_special_equip", special)
@@ -141,11 +149,9 @@ object LoadoutService {
             player.persistentData.remove("hhfps_special_equip")
         }
         HhfpsMod.LOGGER.info(
-            "gave loadout to {}: {} item(s) (primary={} secondary={} tactical={} special={})",
-            player.gameProfile.name, given,
-            clean.primary?.gunId, clean.secondary?.gunId, clean.tactical?.gunId, special,
+            "special equipment for {}: {}", player.gameProfile.name,
+            if (special.isBlank()) "无" else com.hhfps.common.equipment.SpecialEquipmentService.displayName(special),
         )
-        return given
     }
 
     /**
