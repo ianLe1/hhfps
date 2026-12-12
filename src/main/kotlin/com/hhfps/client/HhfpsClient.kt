@@ -490,7 +490,16 @@ object HhfpsClient {
                 is net.minecraft.client.gui.screens.TitleScreen -> true
                 // vanilla "back to hub" paths: server list and the disconnect screen
                 is net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen -> true
-                is net.minecraft.client.gui.screens.DisconnectedScreen -> true
+                is net.minecraft.client.gui.screens.DisconnectedScreen -> {
+                    // a match attempt that never connected must not strand the player in the flat menu:
+                    // rebuild the hall straight away instead of waiting for the watchdog
+                    if (com.hhfps.client.lobby.LobbyWorld.leftForQueue) {
+                        com.hhfps.client.lobby.LobbyWorld.leftForQueue = false
+                        com.hhfps.HhfpsMod.LOGGER.info("connect failed: restoring the local hall")
+                        com.hhfps.client.lobby.LobbyWorld.resume()
+                    }
+                    true
+                }
                 // inside the local lobby world the menu replaces the pause screen;
                 // in the range end of that world ESC walks back to the lobby instead
                 is net.minecraft.client.gui.screens.PauseScreen -> {
