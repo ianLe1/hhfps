@@ -21,6 +21,7 @@ public class LobbyPlayerFacingMixin {
 
     @Inject(method = "setupRotations", at = @At("TAIL"), require = 0)
     private void hhfps$faceCamera(LivingEntity entity, PoseStack poseStack, float ageInTicks, float bodyRot, float partialTick, float scale, CallbackInfo ci) {
+        if (!LobbyWorld.INSTANCE.getInLobby()) return;
         if (!LobbyWorld.INSTANCE.getFaceCamera()) return;
         if (!(entity instanceof AbstractClientPlayer)) return;
         if (entity != Minecraft.getInstance().player) return;

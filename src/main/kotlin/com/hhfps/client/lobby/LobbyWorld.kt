@@ -193,7 +193,6 @@ object LobbyWorld {
                     failures = 2
                     HhfpsMod.LOGGER.warn("lobby world: load did not finish, falling back to the flat menu")
                     if (mc.screen == null) mc.setScreen(HhfpsMainMenuScreen())
-        faceCamera = mc.screen is HhfpsMainMenuScreen || mc.screen is com.hhfps.client.screen.LoadoutScreen
                 }
                 return
             }
@@ -204,7 +203,19 @@ object LobbyWorld {
             return
         }
         if (!mc.hasSingleplayerServer()) {
+            // a match server, a plain server or a broken load: nothing of the lobby pose may survive
             inLobby = false
+            faceCamera = false
+            if (mc.options.cameraType != net.minecraft.client.CameraType.FIRST_PERSON && previousCamera != null) {
+                restoreCamera(mc)
+            }
+            previousCamera = null
+            launching = false
+            return
+        }
+        if (com.hhfps.client.ClientState.inMatch) {
+            // never carry the menu stance into a live match (that is the "walks backwards" report)
+            faceCamera = false
             restoreCamera(mc)
             return
         }
@@ -230,8 +241,9 @@ object LobbyWorld {
             mc.screen is com.hhfps.client.screen.LoadoutScreen ||
             mc.screen is com.hhfps.client.screen.MatchMenuScreen
         if (menuOpen) {
-            if (previousCamera == null) previousCamera = mc.options.cameraType
-            if (mc.options.cameraType != net.minecraft.client.CameraType.THIRD_PERSON_BACK) {
+            // only take over the camera once per menu visit: pressing F5 must still work in the lobby
+            if (previousCamera == null) {
+                previousCamera = mc.options.cameraType
                 // camera sits behind the player so it looks at the arena; the *model* is turned
                 // around (see LobbyPlayerFacingMixin) so the operator faces the camera
                 mc.options.cameraType = net.minecraft.client.CameraType.THIRD_PERSON_BACK
