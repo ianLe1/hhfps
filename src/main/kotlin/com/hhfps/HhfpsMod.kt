@@ -44,6 +44,8 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
 
         modEventBus.addListener<RegisterPayloadHandlersEvent> { event ->
             HhfpsPackets.register(event)
+            // a dedicated server cannot load TACZ: Lean & Crawl, but its clients demand the channels
+            com.hhfps.common.net.LeanCrawlBridge.register(event)
         }
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
