@@ -28,4 +28,11 @@ class MatchRulesTest {
         assertTrue(rules.isOver(intArrayOf(0, 0, 0, 0, 0), 600))
         assertFalse(rules.isOver(intArrayOf(1, 2, 3, 4, 5), 599))
     }
+
+    @Test
+    fun matchFoodLevelDisablesRegenButKeepsSprint() {
+        // vanilla rules: natural regeneration needs 18+, sprinting needs 7+
+        assertTrue(MATCH_FOOD_LEVEL < 18)
+        assertTrue(MATCH_FOOD_LEVEL > 6)
+    }
 }

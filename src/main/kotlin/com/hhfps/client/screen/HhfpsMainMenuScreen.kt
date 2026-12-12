@@ -517,24 +517,40 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 }
             }
             MatchmakerClient.Phase.IDLE -> {
-                // drop the local lobby world now: the connect that follows a match must not have to
-                // shut an integrated server down (that is what looked like a black screen)
-                com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
-                    val mc = Minecraft.getInstance()
-                    // keep the dark progress screen: dropping back to the 2D menu for the moment
-                    // between the teardown and the connect flashes the menu background
-                    val progress = mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen
-                    if (progress != null) {
-                        progress.matchmaking = true
-                        progress.phaseText = "正在进入匹配…"
-                        progress.subText = "向匹配服务排队"
-                    } else {
-                        runCatching { mc.setScreen(HhfpsMainMenuScreen()) }
+                // probe the matchmaker first: tearing the hall down for a service that is not there
+                // left the player in the flat 2D menu until the watchdog rebuilt the world
+                MatchmakerClient.preflight { reachable ->
+                    if (!reachable) {
+                        com.hhfps.client.ClientState.lastNotice =
+                            "匹配服务不可用（" + MatchmakerClient.baseUrl() + "），已留在大厅"
+                        val mc0 = Minecraft.getInstance()
+                        if (mc0.screen !is HhfpsMainMenuScreen) mc0.setScreen(HhfpsMainMenuScreen())
+                        return@preflight
                     }
-                    com.hhfps.client.ClientState.lastNotice = null
-                    MatchmakerClient.join(name, "")
+                    startMatchNow(name)
                 }
             }
+        }
+    }
+
+    /** Called once the matchmaker answered the preflight: only now may the local hall be torn down. */
+    private fun startMatchNow(name: String) {
+        // the connect that follows a match must not have to shut an integrated server down
+        // (that is what looked like a black screen)
+        com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
+            val mc = Minecraft.getInstance()
+            // keep the dark progress screen: dropping back to the 2D menu for the moment
+            // between the teardown and the connect flashes the menu background
+            val progress = mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen
+            if (progress != null) {
+                progress.matchmaking = true
+                progress.phaseText = "正在进入匹配…"
+                progress.subText = "向匹配服务排队"
+            } else {
+                runCatching { mc.setScreen(HhfpsMainMenuScreen()) }
+            }
+            com.hhfps.client.ClientState.lastNotice = null
+            MatchmakerClient.join(name, "")
         }
     }
 

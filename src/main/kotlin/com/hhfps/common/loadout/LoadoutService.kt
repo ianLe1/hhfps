@@ -7,6 +7,7 @@ import com.hhfps.core.LoadoutCodec
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 import net.neoforged.neoforge.network.PacketDistributor
+import java.util.UUID
 
 /**
  * Server-side loadout authority: validates codes, persists them, hands guns out on match start and
@@ -208,12 +209,30 @@ object LoadoutService {
     }
 
     /** Handle a client-supplied code: validate, store, answer with the canonical state. */
+    /**
+     * Players whose own client-side loadout has already been pushed this session.
+     *
+     * The first push right after connecting carries what the player built locally (the client mirror),
+     * not an in-match edit, so it must be accepted even when the match already went LIVE: otherwise a
+     * brand-new server copy stays the starter kit and every respawn reverted to HK416.
+     */
+    private val seededThisSession: MutableSet<UUID> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<UUID, Boolean>())
+
+    fun forgetSession(player: ServerPlayer) {
+        seededThisSession.remove(player.uuid)
+    }
+
     fun handleSetCode(player: ServerPlayer, code: String) {
         val live = com.hhfps.common.match.MatchManager.instanceOf(player)
-        if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
+        val firstOfSession = seededThisSession.add(player.uuid)
+        if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE && !firstOfSession) {
             sync(player, ok = false, message = "对局中禁止改枪／换配装")
             HhfpsMod.LOGGER.info("loadout change rejected during live match: {}", player.gameProfile.name)
             return
+        }
+        if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
+            HhfpsMod.LOGGER.info("loadout seeded from the client during a live match: {}", player.gameProfile.name)
         }
         if (code.isBlank()) {
             LoadoutStore.set(player, Loadout())
@@ -238,6 +257,10 @@ object LoadoutService {
                     }
                 }
                 HhfpsMod.LOGGER.info("loadout accepted for {} ({})", player.gameProfile.name, msg)
+                if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
+                    // the match had already handed out the starter kit: replace it on the spot
+                    giveLoadout(player)
+                }
                 sync(player, ok = true, message = msg)
                 // lobby background: the standing character should hold the newly selected weapon
                 com.hhfps.common.lobby.LobbyService.equipShowcaseWeapon(player)

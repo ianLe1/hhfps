@@ -1,6 +1,14 @@
 package com.hhfps.core
 
 /**
+ * 对局内的饥饿值锁定值。
+ *
+ * 19 点饥饿值（满格 20）的含义：低于 18 就不会自然回血，但高于 6 仍然允许疾跑。
+ * 追求的是"回血只能靠补给包/治疗，而不是站在角落等自然恢复"，同时不误伤疾跑。
+ */
+const val MATCH_FOOD_LEVEL = 17
+
+/**
  * Pure TDM rule set. No Minecraft imports so it can be unit-tested offline.
  * Defaults per docs/decisions.md §2 (user left win conditions unstated - marked default, easy to change).
  */

@@ -110,6 +110,26 @@ object MatchmakerClient {
     fun baseUrl(): String =
         runCatching { HhfpsClientConfig.matchmakerUrl.get() }.getOrDefault("http://localhost:8081").trimEnd('/')
 
+    /**
+     * Cheap reachability probe for the matchmaking service.
+     *
+     * The match button used to tear the local hall down first and only then try to reach the
+     * matchmaker, so an unavailable service dropped the player into the flat 2D menu until the
+     * watchdog rebuilt the hall. Probe first, keep the hall otherwise.
+     */
+    fun preflight(onResult: (Boolean) -> Unit) {
+        val req = HttpRequest.newBuilder(URI.create(baseUrl() + "/hhfps/health"))
+            .timeout(Duration.ofMillis(1500))
+            .GET()
+            .build()
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
+            .whenComplete { resp, err ->
+                val ok = err == null && resp != null && resp.statusCode() == 200
+                if (!ok) LOGGER.warn("matchmaker preflight failed: {}", err?.message ?: "status=${resp?.statusCode()}")
+                net.minecraft.client.Minecraft.getInstance().execute { runCatching { onResult(ok) } }
+            }
+    }
+
     fun join(name: String, preferredMap: String) {
         queueIntent = true
         message = "正在连接匹配服务…"
@@ -190,6 +210,14 @@ object MatchmakerClient {
                 phase = Phase.IDLE
                 message = "匹配服务不可用（服务器未启动或端口不通）"
                 com.hhfps.client.ClientState.lastNotice = message
+                // the hall was already torn down for this attempt; rebuild it right away
+                net.minecraft.client.Minecraft.getInstance().execute {
+                    runCatching {
+                        if (net.minecraft.client.Minecraft.getInstance().connection == null) {
+                            com.hhfps.client.lobby.LobbyWorld.resume()
+                        }
+                    }
+                }
                 busy = false
                 null
             }

@@ -60,6 +60,16 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { com.hhfps.common.lobby.LobbyArena.reset() }
         NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { MatchEvents.onServerTick(it) }
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { MatchCommands.register(it) }
+        // 对局/靶场里死亡不掉落：装备直接清掉，靠重生时重新发枪，避免地上留一地互刷的军械
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingDropsEvent> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            val inMatch = com.hhfps.common.match.MatchManager.instanceOf(player) != null
+            val inRange = com.hhfps.common.range.RangeService.isInRange(player)
+            if (inMatch || inRange) {
+                event.drops.clear()
+                player.inventory.clearContent()
+            }
+        }
         NeoForge.EVENT_BUS.addListener<LivingDeathEvent> { MatchEvents.onDeath(it) }
         // P5: special equipment damage rules (爆反装甲 / 磁偏转)
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent> { event ->

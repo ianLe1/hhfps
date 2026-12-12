@@ -72,6 +72,7 @@ class MatchInstance(
         player.setGameMode(GameType.SURVIVAL)
         player.inventory.clearContent()
         player.setHealth(player.maxHealth)
+        lockHunger(player)
         player.teleportTo(lvl, sp.x + 0.5, sp.y.toDouble(), sp.z + 0.5, 0f, 0f)
         // hand out the player's own loadout right after the inventory wipe
         com.hhfps.common.loadout.LoadoutService.giveLoadout(player)
@@ -87,6 +88,7 @@ class MatchInstance(
         player.setGameMode(GameType.SURVIVAL)
         player.inventory.clearContent()
         player.setHealth(player.maxHealth)
+        lockHunger(player)
         player.teleportTo(lvl, res.pos.x, res.pos.y, res.pos.z, player.yRot, player.xRot)
         com.hhfps.common.loadout.LoadoutService.giveLoadout(player)
         com.hhfps.HhfpsMod.LOGGER.info(
@@ -94,6 +96,17 @@ class MatchInstance(
             player.gameProfile.name, "%.1f".format(res.pos.x), "%.1f".format(res.pos.y), "%.1f".format(res.pos.z),
             res.usedFallback, res.candidates, res.safe,
         )
+    }
+
+    /**
+     * Keep the hunger bar pinned just below full: no natural regeneration (needs 18+), sprinting
+     * still allowed (needs 7+). God apples and the supply pack are the only ways back to full health.
+     */
+    private fun lockHunger(player: ServerPlayer) {
+        // 17 < 18 turns natural regeneration off; 17 > 6 keeps sprinting available. Exhaustion is
+        // irrelevant because the level is re-pinned every second and can never climb back to 18.
+        val food = player.foodData
+        if (food.foodLevel != com.hhfps.core.MATCH_FOOD_LEVEL) food.foodLevel = com.hhfps.core.MATCH_FOOD_LEVEL
     }
 
     /** Called from the tick loop. Returns false once the instance is fully dead. */
@@ -110,6 +123,7 @@ class MatchInstance(
                                 com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it)
                                 com.hhfps.common.loadout.LoadoutService.syncFromInventory(it)
                                 com.hhfps.common.equipment.SpecialEquipmentService.tick(it, elapsedTicks)
+                                lockHunger(it)
                             }
                         }
                     }
