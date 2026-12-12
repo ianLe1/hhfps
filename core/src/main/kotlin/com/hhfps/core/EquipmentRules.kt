@@ -10,6 +10,22 @@ object EquipmentRules {
     const val EXO_STAMINA_MAX_ML = 100
     const val EXO_BATTERY_CAP = EXO_STAMINA_MAX_ML * 5      // 500
     /**
+     * 翻滚（ParCool `Dodge`）的固定时长：`Dodge.canContinue` 里是 `getDoingTick() < 12`，
+     * 也就是说动作期间每 tick 都被 `BehaviorEnforcer` 钉住速度，位移 ≈ 速度 × 12 tick。
+     */
+    const val DODGE_TICKS = 12
+
+    /** 默认翻滚距离（格）。外骨骼 / 狂暴这类移速加成按比例放大：+100% 移速 → 4 格。 */
+    const val DODGE_BLOCKS_DEFAULT = 2.0
+
+    /** 翻滚距离：以默认 2 格为基准，跟着移速倍率走，最多按 3 倍算（避免长枪冲刺时飞出去）。 */
+    fun dodgeDistanceBlocks(speedRatio: Double): Double =
+        DODGE_BLOCKS_DEFAULT * speedRatio.coerceIn(1.0, 3.0)
+
+    /** 翻滚时每 tick 应该给的速度（格/tick），供 ParCool 的 `Dodge` 注入直接使用。 */
+    fun dodgeSpeedPerTick(speedRatio: Double): Double = dodgeDistanceBlocks(speedRatio) / DODGE_TICKS
+
+    /**
      * 外骨骼"滑铲距离 +100%": ParCool 没有滑铲距离属性，只有 `slide_down_deceleration`。
      * 把减速按乘算下调 50%，滑铲就能滑出大约两倍的距离。
      */

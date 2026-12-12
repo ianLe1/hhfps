@@ -139,4 +139,16 @@ class EquipmentRulesTest {
         // negative ADD_MULTIPLIED_TOTAL => deceleration drops by half => roughly double the slide
         assertEquals(-0.5, EquipmentRules.EXO_SLIDE_DECELERATION_MULTIPLIER, 1e-9)
     }
+
+    @Test
+    fun dodgeIsTwoBlocksAndFourWithExoskeleton() {
+        // 默认：2 格 / 12 tick
+        assertEquals(2.0, EquipmentRules.dodgeDistanceBlocks(1.0), 1e-9)
+        assertEquals(2.0 / 12.0, EquipmentRules.dodgeSpeedPerTick(1.0), 1e-9)
+        // 外骨骼 +100% 移速：4 格
+        assertEquals(4.0, EquipmentRules.dodgeDistanceBlocks(2.0), 1e-9)
+        // 上限 3 倍，防止极端加成把玩家甩出地图
+        assertEquals(6.0, EquipmentRules.dodgeDistanceBlocks(5.0), 1e-9)
+        assertEquals(2.0, EquipmentRules.dodgeDistanceBlocks(0.5), 1e-9)
+    }
 }

@@ -13,7 +13,8 @@
         "client.tacz.ClientMessageRefitGunMixin",
         "client.tacz.ClientMessageUnloadMixin",
         "client.tacz.GunRefitScreenOverlayMixin",
-        "client.LobbyPlayerFacingMixin"
+        "client.LobbyPlayerFacingMixin",
+        "client.parkour.DodgeDistanceMixin"
     ],
     "injectors": {
         "defaultRequire": 1

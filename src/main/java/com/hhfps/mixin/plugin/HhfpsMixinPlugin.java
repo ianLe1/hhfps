@@ -9,13 +9,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Enables the TaCZ-targeting client mixins only when TaCZ is installed.
+ * Enables the TaCZ/Parcool-targeting mixins only when that mod is installed.
  *
  * Mixin plugins run before FML finishes loading, so `ModList.get()` can still be null here — never
  * cache a "false" answer, and fall back to a classpath probe.
  */
 public class HhfpsMixinPlugin implements IMixinConfigPlugin {
     private static Boolean taczPresence = null;
+    private static Boolean parcoolPresence = null;
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -28,10 +29,36 @@ public class HhfpsMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (!mixinClassName.contains(".tacz.")) {
-            return true;
+        if (mixinClassName.contains(".tacz.")) {
+            return taczPresent();
         }
-        return taczPresent();
+        if (mixinClassName.contains(".parkour.")) {
+            return parcoolPresent();
+        }
+        return true;
+    }
+
+    /** Same careful probe as TaCZ: Mixin plugins run before ModList is guaranteed to be readable. */
+    private static boolean parcoolPresent() {
+        if (parcoolPresence != null) {
+            return parcoolPresence;
+        }
+        try {
+            ModList list = ModList.get();
+            if (list != null) {
+                parcoolPresence = list.isLoaded("parcool");
+                return parcoolPresence;
+            }
+        } catch (Throwable ignored) {
+            // FML not ready yet
+        }
+        try {
+            Class.forName("com.alrex.parcool.common.Parkourability", false, HhfpsMixinPlugin.class.getClassLoader());
+            parcoolPresence = Boolean.TRUE;
+            return true;
+        } catch (Throwable missing) {
+            return false;
+        }
     }
 
     private static boolean taczPresent() {
