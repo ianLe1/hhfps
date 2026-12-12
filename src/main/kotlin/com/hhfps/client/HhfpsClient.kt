@@ -279,6 +279,8 @@ object HhfpsClient {
      * Dev helper (env `HHFPS_AUTOLOADOUT`): after the server syncs the gun list on login, push a
      * loadout without clicking the UI. Used by the automated end-to-end test.
      */
+    private var loginLoadoutPushed = false
+
     /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
     fun syncPendingLoadout(serverCode: String) {
         // Offline edits first, then the client's own record: both beat a server copy this player never
@@ -292,6 +294,10 @@ object HhfpsClient {
         if (local.isBlank()) local = com.hhfps.client.loadout.LocalLoadout.mirrorOfOwn()
         if (local.isBlank()) return
         com.hhfps.client.loadout.LocalLoadout.save(local)
+        // once per connection: the pushed copy comes back through the same sync handler (possibly
+        // sanitized), and answering every snapshot would loop forever
+        if (loginLoadoutPushed) return
+        loginLoadoutPushed = true
         if (local == serverCode) return
         com.hhfps.HhfpsMod.LOGGER.info("pushing the player's own loadout after login")
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(
@@ -409,6 +415,7 @@ object HhfpsClient {
         }
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn> {
             com.hhfps.client.ClientState.clearMatchState()
+            loginLoadoutPushed = false
         }
 
         // Clicks on the HHFPS strip inside TaCZ's refit screen (saving/loading presets, gun codes)
