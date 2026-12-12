@@ -234,15 +234,21 @@ object LoadoutService {
         if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
             HhfpsMod.LOGGER.info("loadout seeded from the client during a live match: {}", player.gameProfile.name)
         }
+        // An empty loadout never reaches the store: the client refuses to send one, and the server
+        // refuses it again here, because an overwritten store means the player respawns with nothing.
         if (code.isBlank()) {
-            LoadoutStore.set(player, Loadout())
-            sync(player, ok = true, message = "已清空配装")
+            sync(player, ok = false, message = "配装不能为空")
             return
         }
         when (val decoded = LoadoutCodec.decode(code)) {
             is LoadoutCodec.DecodeResult.Err -> sync(player, ok = false, message = decoded.reason)
             is LoadoutCodec.DecodeResult.Ok -> {
                 val s = sanitize(decoded.loadout)
+                if (s.loadout.isEmpty) {
+                    sync(player, ok = false, message = "配装不能为空（至少需要一把主武器）")
+                    HhfpsMod.LOGGER.info("loadout rejected as empty: {}", player.gameProfile.name)
+                    return
+                }
                 LoadoutStore.set(player, s.loadout)
                 val msg = buildString {
                     if (!TaczBridge.available) {

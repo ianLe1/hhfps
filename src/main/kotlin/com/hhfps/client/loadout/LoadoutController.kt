@@ -24,7 +24,6 @@ object LoadoutController {
     private var localEdited = false
 
     /** True only after the player emptied the last slot on purpose: an empty copy is never pushed otherwise. */
-    private var allowEmptyPush = false
 
     /**
      * The special-equipment slot is edited on its own, so it must not ride along on gun edits.
@@ -106,7 +105,6 @@ object LoadoutController {
     fun clearSlot(slot: String) {
         current = if (slot == Loadout.SLOT_SPECIAL) current.copy(special = "")
         else current.withGun(slot, null)
-        allowEmptyPush = current.isEmpty
         markEdited()
     }
 
@@ -140,14 +138,14 @@ object LoadoutController {
 
     private fun flush() {
         val code = runCatching { LoadoutCodec.encode(current) }.getOrNull() ?: return
-        // An all-empty loadout is almost never an intent: a fresh client starts empty and used to push
-        // that over the server copy right after spawning, which is how players ended up in a match with
-        // "0 gun(s)". Only push emptiness after the player cleared the last slot themselves.
-        if (current.isEmpty && !allowEmptyPush) {
+        // An all-empty loadout is never an intent: a fresh client starts empty, and pushing that over
+        // the server copy is how players ended up holding "0 gun(s)". The store is only ever written
+        // by a loadout that actually contains a gun, so emptiness here is dropped locally (the server
+        // refuses it too) and the previous loadout stays in place.
+        if (current.isEmpty) {
             PendingLoadout.clear()
             return
         }
-        allowEmptyPush = false
         if (ClientState.inMatch) {
             // the server rejects loadout changes during a live match; never leave it pending
             PendingLoadout.clear()
