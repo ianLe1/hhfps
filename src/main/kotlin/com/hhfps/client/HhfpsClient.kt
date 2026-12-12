@@ -281,13 +281,22 @@ object HhfpsClient {
      */
     /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
     fun syncPendingLoadout(serverCode: String) {
-        val pending = com.hhfps.client.loadout.PendingLoadout.load()
-        if (pending.isBlank()) return
-        // always consume the file: a stale offline edit must never overwrite the server copy twice in a row
-        com.hhfps.client.loadout.PendingLoadout.clear()
-        if (pending == serverCode) return
-        com.hhfps.HhfpsMod.LOGGER.info("pushing locally edited loadout after login")
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(pending))
+        // Offline edits first, then the client's own record: both beat a server copy this player never
+        // chose (a dedicated server that never saw an edit keeps answering with the starter kit).
+        var local = com.hhfps.client.loadout.PendingLoadout.load()
+        if (local.isNotBlank()) {
+            // always consume the file: a stale offline edit must never overwrite the server copy twice in a row
+            com.hhfps.client.loadout.PendingLoadout.clear()
+        }
+        if (local.isBlank()) local = com.hhfps.client.loadout.LocalLoadout.load()
+        if (local.isBlank()) local = com.hhfps.client.loadout.LocalLoadout.mirrorOfOwn()
+        if (local.isBlank()) return
+        com.hhfps.client.loadout.LocalLoadout.save(local)
+        if (local == serverCode) return
+        com.hhfps.HhfpsMod.LOGGER.info("pushing the player's own loadout after login")
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+            com.hhfps.net.HhfpsPackets.SetLoadoutPayload(local),
+        )
     }
 
     fun maybeAutoLoadout() {

@@ -18,6 +18,17 @@ object LocalLoadout {
         runCatching { file().takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim().orEmpty() }
             .getOrDefault("")
 
+    /**
+     * The loadout mirror the client already keeps for this player (`config/hhfps/players/<uuid>.loadout`).
+     * A dedicated server that never saw an edit holds its own starter kit there; the local mirror is
+     * the copy the player actually configured.
+     */
+    fun mirrorOfOwn(): String = runCatching {
+        val uuid = Minecraft.getInstance().user.profileId
+        val f = File(Minecraft.getInstance().gameDirectory, "config/hhfps/players/$uuid.loadout")
+        if (!f.isFile) "" else f.readText(Charsets.UTF_8).trim()
+    }.getOrDefault("")
+
     fun save(code: String) {
         if (code.isBlank()) return
         runCatching {
