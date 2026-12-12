@@ -20,6 +20,21 @@ object ClientState {
     @Volatile
     var inMatch: Boolean = false
 
+    /** Authoritative: the server says the player stands in the practice range (same dimension as the lobby). */
+    var inRange: Boolean = false
+
+    /** Applied from the S2C range_state packet: the menu overlay belongs on screen only outside the range. */
+    fun onRangeState(inRange: Boolean) {
+        this.inRange = inRange
+        val mc = net.minecraft.client.Minecraft.getInstance()
+        if (!inRange && mc.level != null && com.hhfps.client.lobby.LobbyWorld.inLobby &&
+            (mc.screen == null || mc.screen is net.minecraft.client.gui.screens.PauseScreen)
+        ) {
+            mc.setScreen(com.hhfps.client.screen.HhfpsMainMenuScreen())
+        }
+    }
+
+
     /** Canonical loadout code from the server (empty = nothing saved yet). */
     @Volatile
     var loadoutCode: String = ""

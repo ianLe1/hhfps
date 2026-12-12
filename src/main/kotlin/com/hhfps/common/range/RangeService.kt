@@ -62,6 +62,7 @@ object RangeService {
         player.sendSystemMessage(
             Component.literal("已进入本地靶场：按 1/2/3 切换配装，弹药自动补充，/hhfps range leave 返回大厅"),
         )
+        notifier(player, true)
         HhfpsMod.LOGGER.info("range: {} entered", player.gameProfile.name)
     }
 
@@ -82,12 +83,14 @@ object RangeService {
             player.teleportTo(lobby, back.x + 0.5, back.y.toDouble(), back.z + 0.5,
                 com.hhfps.common.lobby.LobbyArena.viewYaw(), com.hhfps.common.lobby.LobbyArena.viewPitch())
             player.sendSystemMessage(Component.literal("已离开靶场（回到大厅）"))
+            notifier(player, false)
             HhfpsMod.LOGGER.info("range: {} left to lobby", player.gameProfile.name)
             return
         }
         val overworld = player.server.overworld()
         val spawn = overworld.sharedSpawnPos
         player.teleportTo(overworld, spawn.x + 0.5, spawn.y.toDouble(), spawn.z + 0.5, 0f, 0f)
+        notifier(player, false)
         player.sendSystemMessage(Component.literal("已离开靶场"))
         HhfpsMod.LOGGER.info("range: {} left", player.gameProfile.name)
     }
@@ -136,4 +139,14 @@ object RangeService {
             }
         }
     }
+
+    /** Keep the client's menu-overlay logic in step with the server's idea of where the player is. */
+    private fun notifier(player: ServerPlayer, inRange: Boolean) {
+        runCatching {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                player, com.hhfps.net.HhfpsPackets.RangeStatePayload(inRange),
+            )
+        }.onFailure { HhfpsMod.LOGGER.warn("range: state push failed: {}", it.message) }
+    }
+
 }

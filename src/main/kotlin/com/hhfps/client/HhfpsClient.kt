@@ -109,7 +109,9 @@ object HhfpsClient {
             ) {
                 MatchmakerClient.poll(mmName)
             }
-            if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && !connectingToMatch) {
+            if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && MatchmakerClient.queueIntent &&
+                !connectingToMatch
+            ) {
                 connectToAssignedMatch(mc, screen ?: com.hhfps.client.screen.HhfpsMainMenuScreen())
             }
         }
@@ -389,6 +391,9 @@ object HhfpsClient {
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
             com.hhfps.client.ClientState.clearMatchState()
             com.hhfps.client.ClientState.inMatch = false
+            // leaving the server also ends the matchmaking handshake: no leftover "assigned" may
+            // reconnect us into the match we just left
+            com.hhfps.client.MatchmakerClient.resetLocal()
             if (com.hhfps.client.ClientState.lastNotice == null) {
                 com.hhfps.client.ClientState.lastNotice = "已离开对局服务器"
             }
@@ -468,6 +473,9 @@ object HhfpsClient {
                         val player = mc.player
                         if (player != null && com.hhfps.client.lobby.LobbyWorld.inRangeArea()) {
                             com.hhfps.HhfpsMod.LOGGER.info("range: ESC -> back to the lobby")
+                            // optimistic: the range_state packet lands a few ms later, and until it does the
+                            // tick below would close the very menu this ESC is opening
+                            com.hhfps.client.ClientState.inRange = false
                             player.connection.sendCommand("hhfps range leave")
                         }
                         true

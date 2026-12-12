@@ -499,7 +499,16 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private fun onStartMatch() {
         val name = Minecraft.getInstance().user.name
         when (MatchmakerClient.phase) {
-            MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
+            MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> {
+                MatchmakerClient.leave(name)
+                // cancelling is not a match attempt any more: the lobby world went away when the queue
+                // started, so bring it straight back instead of leaving the player in the flat menu
+                val mc = Minecraft.getInstance()
+                if (mc.connection == null) {
+                    com.hhfps.client.lobby.LobbyWorld.resume()
+                    if (mc.screen !is HhfpsMainMenuScreen) mc.setScreen(HhfpsMainMenuScreen())
+                }
+            }
             MatchmakerClient.Phase.IDLE -> {
                 // drop the local lobby world now: the connect that follows a match must not have to
                 // shut an integrated server down (that is what looked like a black screen)

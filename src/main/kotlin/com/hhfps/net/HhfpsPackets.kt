@@ -26,6 +26,16 @@ object HhfpsPackets {
         val registrar = event.registrar(CHANNEL_VERSION)
 
         registrar.playToClient(
+            RangeStatePayload.TYPE,
+            RangeStatePayload.STREAM_CODEC,
+            object : IPayloadHandler<RangeStatePayload> {
+                override fun handle(payload: RangeStatePayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork { com.hhfps.client.ClientState.onRangeState(payload.inRange) }
+                }
+            },
+        )
+
+        registrar.playToClient(
             MatchStatePayload.TYPE,
             MatchStatePayload.STREAM_CODEC,
             object : IPayloadHandler<MatchStatePayload> {
@@ -245,6 +255,27 @@ object HhfpsPackets {
     }
 
     /** S2C: coarse match lifecycle state broadcast (P1 expands this into a full snapshot). */
+    /**
+     * S2C: whether the player is standing in the practice range.
+     *
+     * The lobby world hosts the range too, so the client cannot tell the two areas apart from its own
+     * position (both are the same dimension a few hundred blocks apart). The server knows, and the
+     * client uses this to decide whether the menu overlay belongs on screen.
+     */
+    class RangeStatePayload(val inRange: Boolean) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<RangeStatePayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<RangeStatePayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("range_state"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, RangeStatePayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.BOOL, RangeStatePayload::inRange, ::RangeStatePayload,
+                )
+        }
+    }
+
     class MatchStatePayload(val state: Int) : CustomPacketPayload {
         override fun type(): CustomPacketPayload.Type<MatchStatePayload> = TYPE
 

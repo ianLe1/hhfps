@@ -38,8 +38,7 @@ object LobbyWorld {
     fun inRangeArea(): Boolean {
         val mc = Minecraft.getInstance()
         val player = mc.player ?: return false
-        return mc.hasSingleplayerServer() &&
-            kotlin.math.abs(player.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
+        return mc.hasSingleplayerServer() && com.hhfps.client.ClientState.inRange
     }
 
     private var launching = false
@@ -154,10 +153,11 @@ object LobbyWorld {
     /**
      * Opt-in for now: shutting an integrated world down on the way into a match can wedge the
      * client (Minecraft#disconnect spin-waits for the integrated server), which showed up as a
-     * black screen after matching. Set `HHFPS_LOBBY=1` to bring the 3D lobby back while that
-     * teardown path is being fixed.
+     * The 3D lobby is the default main screen now that the match launch path releases the local
+     * server before connecting. `HHFPS_LOBBY=0` falls back to the flat menu; the watchdog in
+     * [launch] drops to it automatically after two consecutive failures.
      */
-    fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") == "1"
+    fun enabled(): Boolean = System.getenv("HHFPS_LOBBY") != "0"
 
     /** Called every client tick from [com.hhfps.client.HhfpsClient]. */
     fun tick(mc: Minecraft) {
@@ -205,9 +205,7 @@ object LobbyWorld {
         inLobby = true
         // the menu lives on top of the live world; vanilla would drop us into the paused game.
         // ...but the lobby world also hosts the range, where the player must be left alone.
-        val inRangeArea = mc.player?.let {
-            kotlin.math.abs(it.x - com.hhfps.common.range.RangeArena.LOBBY_ORIGIN_X) < 160
-        } ?: false
+        val inRangeArea = com.hhfps.client.ClientState.inRange
         faceCamera = false
         if (inRangeArea) {
             // the player is practising in the range end of the same world: get the menu out of the way
