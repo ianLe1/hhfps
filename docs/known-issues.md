@@ -296,6 +296,15 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   用 TaCZ gun index 的 `type` 字段（rifle/smg/dmr/sniper/shotgun/mg、pistol、rpg…）在
   `core/GunSlots.kt` 里统一过滤，服务端再按同一规则校验（`sanitize`）。
 
+## 2026-12-12 部署 jar 时不要覆盖运行中的服务端
+
+- 现象：服务端日志刷 `matchmaker queue handler error: com/hhfps/common/match/MatchmakerService$QueueEntry`，
+  客户端排队后拿不到分配结果，表现是"无法进入服务器"。
+- 真因：**在 `runServer` 运行期间把新 jar `cp` 进 `run/mods/`**。JVM 持有的 `JarFile` 句柄指向被替换的文件，
+  偏移失效，尚未加载的类会随机 `NoClassDefFoundError`（消息恰好是类名）。
+- 正确做法：先停服务端（`python3 /tmp/stopdev.py "$(printf 'runS%s' 'erver')"`），再部署 jar，再启动。
+  客户端侧的 `PrismLauncher/.../mods/` 只能在客户端进程退出后替换。
+
 ## 2026-12-05 绿葡萄（lrtactical）物品结构
 
 - 投掷物**不是**独立物品：注册的是 `lrtactical:throwable`，具体型号放在
