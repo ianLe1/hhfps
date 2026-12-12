@@ -103,7 +103,7 @@ internal object TaczImpl {
                     )
                 }
         }
-        return runCatching { builder.build(RegistryProviders.current()) }
+        val built = runCatching { builder.build(RegistryProviders.current()) }
             .onFailure {
                 com.hhfps.HhfpsMod.LOGGER.warn(
                     "buildGun {}: builder.build() failed with attachments {}: {}",
@@ -111,6 +111,7 @@ internal object TaczImpl {
                 )
             }
             .getOrNull()
+        return built?.let { prepareForSpawn(it) }
     }
 
     /** Every attachment known to TaCZ as (id, typeName). */
@@ -167,6 +168,31 @@ internal object TaczImpl {
      * Switch a gun to TaCZ "virtual ammo": the item carries a DummyAmmo tag, so reloads consume the
      * gun's own pool instead of inventory ammo items (no ammo pickups needed, COD style).
      */
+    /**
+     * A gun handed out by the server must be ready to fight with: full-auto when the weapon supports
+     * it (TaCZ otherwise starts on SEMI) and a loaded magazine. TaCZ only tracks the reserve as dummy
+     * ammo, so the magazine has to be filled explicitly or the first trigger pull is an empty click.
+     */
+    fun prepareForSpawn(stack: ItemStack): ItemStack {
+        val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return stack
+        val rl = runCatching { gun.getGunId(stack) }.getOrNull() ?: return stack
+        val data = com.tacz.guns.api.TimelessAPI.getCommonGunIndex(rl).orElse(null)?.gunData ?: return stack
+        val modes = data.fireModeSet ?: emptyList()
+        val preferred = if (modes.contains(com.tacz.guns.api.item.gun.FireMode.AUTO)) {
+            com.tacz.guns.api.item.gun.FireMode.AUTO
+        } else {
+            modes.firstOrNull() ?: com.tacz.guns.api.item.gun.FireMode.SEMI
+        }
+        runCatching { gun.setFireMode(stack, preferred) }
+            .onFailure { com.hhfps.HhfpsMod.LOGGER.warn("buildGun {}: setFireMode failed: {}", rl, it.toString()) }
+        val magazine = data.ammoAmount
+        if (magazine > 0) {
+            runCatching { gun.setCurrentAmmoCount(stack, magazine) }
+                .onFailure { com.hhfps.HhfpsMod.LOGGER.warn("buildGun {}: fill magazine failed: {}", rl, it.toString()) }
+        }
+        return stack
+    }
+
     fun setVirtualAmmo(stack: ItemStack, amount: Int): Boolean {
         val gun = com.tacz.guns.api.item.IGun.getIGunOrNull(stack) ?: return false
         gun.setMaxDummyAmmoAmount(stack, amount)

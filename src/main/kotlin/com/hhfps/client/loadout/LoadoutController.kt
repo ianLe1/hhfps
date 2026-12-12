@@ -23,6 +23,16 @@ object LoadoutController {
     /** Set when the server snapshot changed and the local copy was not edited yet. */
     private var localEdited = false
 
+    /** True only after the player emptied the last slot on purpose: an empty copy is never pushed otherwise. */
+    private var allowEmptyPush = false
+
+    /**
+     * The special-equipment slot is edited on its own, so it must not ride along on gun edits.
+     * Without this flag a gun click made before the first server sync pushed an empty special slot
+     * and silently unequipped the item.
+     */
+    private var specialEdited = false
+
     val loadout: Loadout get() = current
 
     /** Called every client tick to flush debounced changes. */
@@ -30,8 +40,27 @@ object LoadoutController {
         val code = ClientState.loadoutCode
         if (code != lastSyncedServerCode) {
             lastSyncedServerCode = code
-            // adopt the server copy unless the player has unsaved local edits
-            if (!localEdited) current = decode(code)
+            // adopt the server copy: the guns unless the player has unsaved edits, and always the
+            // special slot unless the player changed that slot themselves in this session
+            if (!localEdited) {
+                current = decode(code)
+                specialEdited = false
+                // a server without a save answers with the starter kit; that must not overwrite what
+                // the player picked before connecting (the "进服后永远回退到 k416" report)
+                if (current.looksLikeStarterKit()) {
+                    val mine = LocalLoadout.load()
+                    if (mine.isNotBlank() && mine != code) {
+                        val restored = decode(mine)
+                        if (!restored.isEmpty) {
+                            current = restored
+                            markEdited()
+                        }
+                    }
+                }
+            } else {
+                val server = decode(code)
+                if (!specialEdited) current = current.copy(special = server.special)
+            }
         }
         if (dirtyAt == 0L || System.currentTimeMillis() - dirtyAt < 120L) return
         dirtyAt = 0L
@@ -40,6 +69,7 @@ object LoadoutController {
 
     fun equip(slot: String, gunId: String) {
         if (slot !in Loadout.GUN_SLOTS) return
+        seedFromServer()
         val prev = current.gunOf(slot)
         // same gun -> keep what is on the slot; new gun -> restore what it was last configured with
         val attachments = when {
@@ -51,19 +81,23 @@ object LoadoutController {
     }
 
     fun setAttachment(slot: String, type: String, attId: String?) {
+        seedFromServer()
         val spec = current.gunOf(slot) ?: return
         current = current.withGun(slot, spec.withAttachment(type, attId))
         markEdited()
     }
 
     fun setSpecial(id: String) {
+        seedFromServer()
         current = current.copy(special = id)
+        specialEdited = true
         markEdited()
     }
 
     fun clearSlot(slot: String) {
         current = if (slot == Loadout.SLOT_SPECIAL) current.copy(special = "")
         else current.withGun(slot, null)
+        allowEmptyPush = current.isEmpty
         markEdited()
     }
 
@@ -74,6 +108,22 @@ object LoadoutController {
 
     fun codeOrNull(): String? = runCatching { LoadoutCodec.encode(current) }.getOrNull()
 
+    /**
+     * Fold in the last server snapshot before an edit, so a change to one slot never pushes a stale
+     * copy of the other three (that is what silently emptied the special slot).
+     */
+    private fun seedFromServer() {
+        val code = ClientState.loadoutCode
+        if (code.isBlank()) return
+        val server = decode(code)
+        current = Loadout(
+            primary = current.primary ?: server.primary,
+            secondary = current.secondary ?: server.secondary,
+            tactical = current.tactical ?: server.tactical,
+            special = if (specialEdited) current.special else server.special,
+        )
+    }
+
     private fun markEdited() {
         localEdited = true
         dirtyAt = System.currentTimeMillis()
@@ -81,8 +131,17 @@ object LoadoutController {
 
     private fun flush() {
         val code = runCatching { LoadoutCodec.encode(current) }.getOrNull() ?: return
+        // An all-empty loadout is almost never an intent: a fresh client starts empty and used to push
+        // that over the server copy right after spawning, which is how players ended up in a match with
+        // "0 gun(s)". Only push emptiness after the player cleared the last slot themselves.
+        if (current.isEmpty && !allowEmptyPush) {
+            PendingLoadout.clear()
+            return
+        }
+        allowEmptyPush = false
         if (code == lastPushed) return
         lastPushed = code
+        LocalLoadout.save(code)
         val mc = Minecraft.getInstance()
         if (mc.connection == null) {
             PendingLoadout.save(code)
@@ -93,6 +152,10 @@ object LoadoutController {
         PendingLoadout.clear()
         localEdited = false
     }
+
+    private fun Loadout.looksLikeStarterKit(): Boolean =
+        tactical == null && special.isBlank() &&
+            primary?.gunId == "tacz:hk416d" && secondary?.gunId == "tacz:glock_17"
 
     private fun decode(code: String): Loadout {
         if (code.isBlank()) return Loadout()

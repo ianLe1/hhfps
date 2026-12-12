@@ -15,6 +15,10 @@ object EquipmentRules {
     // ---- 2. 起搏器 defibrillator: self-revive takes 2s and ends with 1 HP
     const val DEFIB_REVIVE_SECONDS = 2
     const val DEFIB_HEALTH_AFTER = 1.0f
+    /** 起搏器: 倒地阶段持续的 tick 数，结束时才回 1 血。 */
+    const val DEFIB_DOWNED_TICKS = DEFIB_REVIVE_SECONDS * 20
+    /** 起搏器: 倒地期间保持的血量（不能是 0，否则立刻判死）。 */
+    const val DEFIB_DOWNED_HEALTH = 0.5f
 
     // ---- 3. 综合补给包 supply_pack: kill => full heal; 20s out of combat => full heal + ammo
     const val SUPPLY_OOC_SECONDS = 20
@@ -38,6 +42,9 @@ object EquipmentRules {
     const val CANISTER_FREEZE_SECONDS = 5
 
     // ---- 10. 信号弹 flare: 20s marker, shares nearby enemies with the team
+    /** 静步鞋: minimum ticks between two jumps while sneak-walking. */
+    const val SILENT_BOOTS_JUMP_LOCK_TICKS = 12
+
     const val FLARE_LIFETIME_SECONDS = 20
     const val FLARE_REVEAL_RADIUS = 12.0
 
@@ -76,8 +83,35 @@ object EquipmentRules {
     fun soundMemorySeconds(equipped: String?): Int =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_SOUND_MEMORY_SECONDS else RadarRules.SOUND_MEMORY_SECONDS
 
+    /**
+     * 超感耳机: an enemy is revealed when their sound is reachable, i.e. inside the headset's
+     * listening radius, regardless of field of view or walls.
+     */
+    fun hypersenseReveals(equipped: String?, secondsSinceSound: Int, distance: Double): Boolean {
+        if (equipped != "hhfps:hypersense_headset") return false
+        if (distance < 0 || distance > HYPERSENSE_REVEAL_DISTANCE) return false
+        return secondsSinceSound in 0..HYPERSENSE_SOUND_MEMORY_SECONDS
+    }
+
+    /** 静步鞋: while sneak-walking jumps cannot be chained (used by the jump guard). */
+    fun sneakJumpBlocked(equipped: String?, sneaking: Boolean, ticksSinceLastJump: Int): Boolean {
+        if (equipped != "hhfps:silent_boots") return false
+        if (!sneaking) return false
+        return ticksSinceLastJump in 0..SILENT_BOOTS_JUMP_LOCK_TICKS
+    }
+
     fun revealDistance(equipped: String?): Double =
         if (equipped == "hhfps:hypersense_headset") HYPERSENSE_REVEAL_DISTANCE else RadarRules.MAX_REVEAL_DISTANCE
+
+    /** 起搏器: a lethal hit puts the wearer into the downed state once per life. */
+    fun shouldEnterDowned(equipped: String?, alreadyUsed: Boolean): Boolean =
+        equipped == "hhfps:defibrillator" && !alreadyUsed
+
+    /** Ticks left before the downed wearer gets back up (never negative). */
+    fun downedTicksLeft(enteredAt: Long, now: Long): Int {
+        val elapsed = now - enteredAt
+        return (DEFIB_DOWNED_TICKS - elapsed).coerceIn(0, DEFIB_DOWNED_TICKS.toLong()).toInt()
+    }
 
     /** 爆反装甲: 10% of incoming hits are converted into healing instead. */
     fun reactiveHeals(equipped: String?, roll: Double): Boolean =

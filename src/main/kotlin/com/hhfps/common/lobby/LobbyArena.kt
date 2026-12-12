@@ -20,12 +20,24 @@ object LobbyArena {
     fun viewYaw(): Float = 180f
     fun viewPitch(): Float = 6f
 
-    private var built = false
+    @Volatile
+    private var builtForLevel: ServerLevel? = null
 
     fun buildIfNeeded(level: ServerLevel) {
-        if (built) return
+        if (builtForLevel === level) return
+        builtForLevel = level
+        // The saved lobby keeps whatever is in it (players edit the main hall); only a brand-new world
+        // needs the preset scene. The deck block is the marker, so no bookkeeping can drift.
+        if (level.getBlockState(BlockPos(CX, CY, CZ)).block === Blocks.SMOOTH_STONE) return
         build(level)
-        built = true
+    }
+
+    /**
+     * The guard is per world, not per JVM: a recreated world must be built again, otherwise the player
+     * is placed over nothing and falls into the void.
+     */
+    fun reset() {
+        builtForLevel = null
     }
 
     fun build(level: ServerLevel) {

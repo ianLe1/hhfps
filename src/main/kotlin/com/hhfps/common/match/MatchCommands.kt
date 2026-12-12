@@ -62,6 +62,17 @@ object MatchCommands {
 
         root.then(Commands.literal("status").executes { ctx -> status(ctx.source) })
         root.then(Commands.literal("menu").executes { ctx -> menu(ctx.source) })
+        root.then(
+            Commands.literal("flare").executes { ctx ->
+                val player = ctx.source.playerOrException
+                if (com.hhfps.common.equipment.SpecialEquipmentService.throwFlare(player)) {
+                    ctx.source.sendSuccess({ net.minecraft.network.chat.Component.literal("信号弹已投出") }, false)
+                } else {
+                    ctx.source.sendFailure(net.minecraft.network.chat.Component.literal("现在不能投信号弹（需要装备信号弹且上一发已熄灭）"))
+                }
+                1
+            },
+        )
 
         root.then(
             Commands.literal("reload")
@@ -88,6 +99,40 @@ object MatchCommands {
                         .then(
                             Commands.argument("map", StringArgumentType.greedyString())
                                 .executes { ctx -> debugStart(ctx.source, StringArgumentType.getString(ctx, "map"), null) },
+                        ),
+                )
+                .then(
+                    Commands.literal("equip")
+                        .then(
+                            Commands.argument("special", StringArgumentType.word())
+                                .executes { ctx ->
+                                    val player = ctx.source.playerOrException
+                                    val id = StringArgumentType.getString(ctx, "special")
+                                    if (id == "none") {
+                                        player.persistentData.remove("hhfps_special_equip")
+                                        com.hhfps.common.loadout.LoadoutStore.set(
+                                            player,
+                                            com.hhfps.common.loadout.LoadoutStore.get(player).copy(special = ""),
+                                        )
+                                        com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
+                                        ok(ctx.source, "特殊装备已清空")
+                                        return@executes 1
+                                    }
+                                    val normalized = if (id.contains(":")) id else "hhfps:$id"
+                                    if (!com.hhfps.core.SpecialEquipment.isValid(normalized)) {
+                                        ctx.source.sendFailure(net.minecraft.network.chat.Component.literal("未知特殊装备: $normalized"))
+                                        return@executes 0
+                                    }
+                                    player.persistentData.putString("hhfps_special_equip", normalized)
+                                    com.hhfps.common.loadout.LoadoutStore.set(
+                                        player,
+                                        com.hhfps.common.loadout.LoadoutStore.get(player).copy(special = normalized),
+                                    )
+                                    com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
+                                    player.persistentData.putString("hhfps_special_equip", normalized)
+                                    ok(ctx.source, "特殊装备已设为 ${com.hhfps.core.SpecialEquipment.displayNameOf(normalized)}")
+                                    1
+                                },
                         ),
                 )
                 .then(

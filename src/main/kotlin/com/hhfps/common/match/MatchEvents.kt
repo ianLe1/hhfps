@@ -43,6 +43,7 @@ object MatchEvents {
         if (event.server.tickCount % 20 == 0) {
             com.hhfps.common.radar.RadarService.tick()
             com.hhfps.common.equipment.SpecialEquipmentService.tickFlares()
+            com.hhfps.common.equipment.SpecialEquipmentService.tickDowned()
         }
         // practice range upkeep (ammo/health/fall recovery) for players inside hhfps:range
         for (player in event.server.playerList.players) {

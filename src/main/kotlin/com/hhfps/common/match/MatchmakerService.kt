@@ -91,6 +91,20 @@ object MatchmakerService {
         synchronized(lock) { lastSeen.remove(name.lowercase()) }
     }
 
+    /**
+     * Forget a player's queue slot and pending assignment.
+     *
+     * Without this, quitting a match leaves the "assigned" state behind: the client keeps polling,
+     * sees itself assigned, reconnects and is dropped straight back into the match it just left.
+     */
+    fun forgetAssignment(name: String) {
+        val key = name.lowercase()
+        synchronized(lock) {
+            queue.remove(key)
+            pendingByName.remove(key)
+        }
+    }
+
     fun stop() {
         http?.stop(0)
         http = null

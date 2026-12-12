@@ -44,6 +44,8 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
 
         modEventBus.addListener<RegisterPayloadHandlersEvent> { event ->
             HhfpsPackets.register(event)
+            // a dedicated server cannot load TACZ: Lean & Crawl, but its clients demand the channels
+            com.hhfps.common.net.LeanCrawlBridge.register(event)
         }
 
         if (FMLEnvironment.dist == Dist.CLIENT) {
@@ -53,6 +55,9 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
 
         NeoForge.EVENT_BUS.addListener<ServerStartingEvent> { MatchEvents.onServerStarting(it) }
         NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { MatchEvents.onServerStopping(it) }
+        // the local lobby world is deleted and rebuilt between matchmaking attempts: its arena
+        // guard has to die with the world, or the fresh world has no deck and the player falls
+        NeoForge.EVENT_BUS.addListener<ServerStoppingEvent> { com.hhfps.common.lobby.LobbyArena.reset() }
         NeoForge.EVENT_BUS.addListener<ServerTickEvent.Post> { MatchEvents.onServerTick(it) }
         NeoForge.EVENT_BUS.addListener<RegisterCommandsEvent> { MatchCommands.register(it) }
         NeoForge.EVENT_BUS.addListener<LivingDeathEvent> { MatchEvents.onDeath(it) }
@@ -78,6 +83,31 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
             }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
+        // 信号弹: empty-hand right click throws it (keeps gun ADS untouched)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (!event.itemStack.isEmpty) return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.throwFlare(player)) event.isCanceled = true
+        }
+        // 起搏器倒地期间不能开枪（右键开火/瞄准一律拦下）
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.isDowned(player)) event.isCanceled = true
+        }
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.isDowned(player)) event.isCanceled = true
+        }
+        // 静步鞋: no chained jumps while sneak-walking (cancel the jump impulse)
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.living.LivingEvent.LivingJumpEvent> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            if (com.hhfps.common.equipment.SpecialEquipmentService.onJump(player)) {
+                val motion = player.deltaMovement
+                player.deltaMovement = net.minecraft.world.phys.Vec3(motion.x * 0.3, 0.0, motion.z * 0.3)
+                player.hasImpulse = true
+                player.resetFallDistance()
+            }
+        }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerLoggedInEvent> {
             MatchEvents.onLogin(it)
             (it.entity as? net.minecraft.server.level.ServerPlayer)?.let { p ->

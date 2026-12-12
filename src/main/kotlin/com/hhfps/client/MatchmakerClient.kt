@@ -25,6 +25,15 @@ object MatchmakerClient {
     @Volatile
     var phase: Phase = Phase.IDLE
 
+    /**
+     * True from the moment the player asked for a match until that request is spent or cancelled.
+     *
+     * Only an intentional queue may auto-connect: without this an "assigned" status left over from a
+     * match the player just quit would drag them straight back into it on the next poll.
+     */
+    @Volatile
+    var queueIntent: Boolean = false
+
     @Volatile
     var queueSize: Int = 0
 
@@ -102,6 +111,7 @@ object MatchmakerClient {
         runCatching { HhfpsClientConfig.matchmakerUrl.get() }.getOrDefault("http://localhost:8081").trimEnd('/')
 
     fun join(name: String, preferredMap: String) {
+        queueIntent = true
         message = "正在连接匹配服务…"
         post("/hhfps/queue", gson.toJson(mapOf("name" to name, "preferredMap" to preferredMap)))
     }
@@ -127,6 +137,7 @@ object MatchmakerClient {
 
     fun resetLocal() {
         phase = Phase.IDLE
+        queueIntent = false
         message = ""
         queueSize = 0
         map = ""
@@ -178,6 +189,7 @@ object MatchmakerClient {
                 LOGGER.warn("matchmaker request failed: {}", it.message)
                 phase = Phase.IDLE
                 message = "匹配服务不可用（服务器未启动或端口不通）"
+                com.hhfps.client.ClientState.lastNotice = message
                 busy = false
                 null
             }

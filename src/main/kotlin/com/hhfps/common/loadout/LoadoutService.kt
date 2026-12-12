@@ -72,6 +72,26 @@ object LoadoutService {
     }
 
     /** Fill the hotbar from the stored loadout. Called on match start (inventory has just been cleared). */
+    /**
+     * Starter kit handed to a player who has no saved loadout yet, so the first match is not spent
+     * empty-handed. Validated against the installed TaCZ pack - a pack without these guns leaves the
+     * player with nothing rather than handing out an invalid stack.
+     */
+    private val DEFAULT_LOADOUT = Loadout(
+        primary = GunSpec("tacz:hk416d"),
+        secondary = GunSpec("tacz:glock_17"),
+    )
+
+    fun ensureDefaultLoadout(player: ServerPlayer): Loadout {
+        val stored = LoadoutStore.get(player)
+        if (!stored.isEmpty) return stored
+        val usable = sanitize(DEFAULT_LOADOUT).loadout
+        if (usable.isEmpty) return stored
+        LoadoutStore.set(player, usable)
+        HhfpsMod.LOGGER.info("no saved loadout for {}, applying the starter kit", player.gameProfile.name)
+        return usable
+    }
+
     private fun virtualAmmoEnabled(): Boolean =
         runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmo.get() }.getOrDefault(true)
 
@@ -79,7 +99,8 @@ object LoadoutService {
         runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmoAmount.get() }.getOrDefault(999)
 
     fun giveLoadout(player: ServerPlayer, loadout: Loadout = LoadoutStore.get(player)): Int {
-        val clean = sanitize(loadout).loadout
+        val source = if (loadout.isEmpty) ensureDefaultLoadout(player) else loadout
+        val clean = sanitize(source).loadout
         var given = 0
         val inv = player.inventory
         val virtual = virtualAmmoEnabled() && TaczBridge.available
@@ -152,15 +173,27 @@ object LoadoutService {
         // 局内禁止改枪: never absorb refit changes while the player's match is running
         val live = com.hhfps.common.match.MatchManager.instanceOf(player)
         if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) return false
+        // The hotbar only counts as truth where the mod itself handed the kit out (range / match).
+        // In the lobby the player still carries the previous session's guns, so reading them would
+        // undo whatever was just picked in the menu — that is the "总是回退到 k416" report.
+        val outfitted = com.hhfps.common.range.RangeService.isInRange(player) || live != null
+        if (!outfitted) return false
         val inv = player.inventory
         fun specAt(index: Int): GunSpec? = TaczBridge.specOf(inv.getItem(index))
         var loadout = Loadout(
             primary = specAt(0),
             secondary = specAt(1),
             tactical = specAt(2),
-            special = player.persistentData.getString("hhfps_special_equip").orEmpty().ifBlank { "" },
+            // the persistent-data key is wiped when the lobby world is rebuilt; the mirrored loadout
+            // file keeps the answer, so fall back to it instead of recording "no special equipment"
+            special = player.persistentData.getString("hhfps_special_equip").orEmpty()
+                .ifBlank { LoadoutStore.get(player).special },
         )
+        // an empty hand (inventory being cleared while the world switches) must never erase the
+        // saved loadout: that would re-apply the starter kit on the next login
+        if (loadout.primary == null && loadout.secondary == null && loadout.tactical == null) return false
         val sanitized = sanitize(loadout).loadout
+        if (sanitized.isEmpty) return false
         if (sanitized == LoadoutStore.get(player)) return false
         LoadoutStore.set(player, sanitized)
         HhfpsMod.LOGGER.info(
@@ -229,6 +262,7 @@ object LoadoutService {
     }
 
     fun onLogin(player: ServerPlayer) {
+        ensureDefaultLoadout(player)
         sync(player, ok = true, message = if (TaczBridge.available) "配装已同步" else "未检测到 TACZ")
         sendCatalog(player)
     }

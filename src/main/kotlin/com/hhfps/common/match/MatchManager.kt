@@ -141,6 +141,23 @@ object MatchManager {
 
     fun onLogout(player: ServerPlayer) {
         queue.remove(player.uuid)
+        // quitting a match must also end the participation and the pending assignment, otherwise the
+        // matchmaker keeps reporting "assigned" and the client reconnects into the match it just left
+        val instance = playerMatch.remove(player.uuid)
+        if (instance != null) {
+            instance.removePlayer(player.uuid)
+            if (instance.allPlayers.isEmpty()) {
+                // an empty match has nothing left to play out: either let the tick loop finish it, or
+                // release it straight away when it never got going
+                if (instance.state == MatchState.LIVE || instance.state == MatchState.PREPARING) {
+                    instance.forceEnd()
+                } else {
+                    releaseMatch(instance)
+                }
+                LOGGER.info("match ended by last player leaving: {}", instance.metadata.id)
+            }
+        }
+        MatchmakerService.forgetAssignment(player.gameProfile.name)
     }
 
     fun instanceOf(player: ServerPlayer): MatchInstance? = playerMatch[player.uuid]

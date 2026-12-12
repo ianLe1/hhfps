@@ -77,11 +77,20 @@ object HhfpsClient {
             rangeRequested = true
             com.hhfps.client.ClientState.pendingRangeEntry = true
         }
+        // matchmaking progress screen: hand over to the menu when the queue dies, never leave it stuck
+        (mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen)?.let { progress ->
+            if (progress.matchmaking) {
+                val phase = com.hhfps.client.MatchmakerClient.phase
+                val stuck = progress.matchmakingTicks > 40 && phase == com.hhfps.client.MatchmakerClient.Phase.IDLE &&
+                    !connectingToMatch && mc.connection == null
+                if (stuck) mc.setScreen(com.hhfps.client.screen.HhfpsMainMenuScreen())
+            }
+        }
         // back on the menu with no pending connection: the lobby world may come back
         if (mc.screen is com.hhfps.client.screen.HhfpsMainMenuScreen && mc.connection == null &&
             com.hhfps.client.MatchmakerClient.phase != com.hhfps.client.MatchmakerClient.Phase.ASSIGNED
         ) {
-            com.hhfps.client.lobby.LobbyWorld.resume()
+            com.hhfps.client.lobby.LobbyWorld.resumeIfIdle()
         }
         if (ClientState.pendingRangeEntry && mc.player != null && mc.connection != null) {
             ClientState.pendingRangeEntry = false
@@ -90,6 +99,22 @@ object HhfpsClient {
             if (mc.screen != null) mc.setScreen(null)
         }
         val screen = mc.screen
+        // Matchmaking keeps running on whichever screen is up. The queue has to be polled and an
+        // assigned match connected to *while the teardown progress screen is showing*, otherwise the
+        // client sits on "向匹配服务排队" forever: LocalTeardownScreen used to swallow ASSIGNED.
+        if (mc.connection == null) {
+            val mmName = mc.user.name
+            if (screen !is com.hhfps.client.screen.HhfpsMainMenuScreen &&
+                MatchmakerClient.phase == MatchmakerClient.Phase.QUEUED && clientTick % 20 == 0
+            ) {
+                MatchmakerClient.poll(mmName)
+            }
+            if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && MatchmakerClient.queueIntent &&
+                !connectingToMatch
+            ) {
+                connectToAssignedMatch(mc, screen ?: com.hhfps.client.screen.HhfpsMainMenuScreen())
+            }
+        }
         if (screen != null && screen.javaClass.name == "com.tacz.guns.client.gui.GunRefitScreen") {
             if (System.getenv("HHFPS_CAPTURE") == "1" && !refitCaptured) {
                 refitCaptureTicks++
@@ -124,42 +149,20 @@ object HhfpsClient {
             } else if (MatchmakerClient.phase == MatchmakerClient.Phase.IDLE && clientTick % 40 == 0) {
                 MatchmakerClient.poll(name)
             }
-            if (MatchmakerClient.phase == MatchmakerClient.Phase.ASSIGNED && !connectingToMatch) {
-                connectingToMatch = true
-                com.hhfps.client.lobby.LobbyWorld.suppress()
-                val addr = com.hhfps.config.HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
-                com.hhfps.HhfpsMod.LOGGER.info("match found, connecting to {}", addr)
-                val data = net.minecraft.client.multiplayer.ServerData(
-                    "HHFPS", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
-                )
-                runCatching {
-                    net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
-                        screen, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
-                    )
-                }.onFailure {
-                    com.hhfps.HhfpsMod.LOGGER.error("match connect: startConnecting threw: {}", it.toString(), it)
-                }
-                com.hhfps.HhfpsMod.LOGGER.info(
-                    "match connect: screen after startConnecting = {}, level = {}, connection = {}",
-                    mc.screen?.javaClass?.simpleName, mc.level != null, mc.connection != null,
-                )
-                // the local world teardown replaces screens: make sure the connect screen survives
-                if (mc.screen !is net.minecraft.client.gui.screens.ConnectScreen && mc.connection == null) {
-                    com.hhfps.HhfpsMod.LOGGER.warn("match connect: connect screen was lost, re-opening it")
-                    runCatching {
-                        net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
-                            com.hhfps.client.screen.HhfpsMainMenuScreen(), mc,
-                            net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
-                        )
-                    }.onFailure { com.hhfps.HhfpsMod.LOGGER.error("match connect: retry failed: {}", it.toString()) }
-                }
-                MatchmakerClient.resetLocal()
-            }
             if (System.getenv("HHFPS_AUTOMATCH") == "1" && MatchmakerClient.phase == MatchmakerClient.Phase.IDLE) {
                 menuAutoMatchTicks++
                 if (menuAutoMatchTicks == 300) {
                     com.hhfps.HhfpsMod.LOGGER.info("auto-match: queueing as {}", name)
-                    MatchmakerClient.join(name, "")
+                    // go through the real path: the local lobby world must be torn down first
+                    com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
+                        val progress = Minecraft.getInstance().screen as? com.hhfps.client.lobby.LocalTeardownScreen
+                        if (progress != null) {
+                            progress.matchmaking = true
+                            progress.phaseText = "正在进入匹配…"
+                            progress.subText = "向匹配服务排队"
+                        }
+                        MatchmakerClient.join(name, "")
+                    }
                 }
             }
             // probe: can TaCZ's GunRefitScreen even run without a player/connection?
@@ -190,6 +193,44 @@ object HhfpsClient {
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(
             com.hhfps.net.HhfpsPackets.QueueActionPayload("join", pending),
         )
+    }
+
+    /**
+     * The matchmaker assigned a match: connect to the local server.
+     *
+     * Runs from whichever screen is up (menu or the teardown progress screen), with the given screen
+     * as the parent so the vanilla "Connecting…" screen has somewhere to go back to on failure.
+     */
+    private fun connectToAssignedMatch(mc: Minecraft, parent: net.minecraft.client.gui.screens.Screen) {
+        connectingToMatch = true
+        com.hhfps.client.lobby.LobbyWorld.suppress()
+        val addr = com.hhfps.config.HhfpsClientConfig.serverAddress.get().ifBlank { "localhost" }
+        com.hhfps.HhfpsMod.LOGGER.info("match found, connecting to {}", addr)
+        val data = net.minecraft.client.multiplayer.ServerData(
+            "HHFPS", addr, net.minecraft.client.multiplayer.ServerData.Type.OTHER,
+        )
+        runCatching {
+            net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                parent, mc, net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+            )
+        }.onFailure {
+            com.hhfps.HhfpsMod.LOGGER.error("match connect: startConnecting threw: {}", it.toString(), it)
+        }
+        com.hhfps.HhfpsMod.LOGGER.info(
+            "match connect: screen after startConnecting = {}, level = {}, connection = {}",
+            mc.screen?.javaClass?.simpleName, mc.level != null, mc.connection != null,
+        )
+        // the teardown / progress screens replace ours: make sure the connect screen survives
+        if (mc.screen !is net.minecraft.client.gui.screens.ConnectScreen && mc.connection == null) {
+            com.hhfps.HhfpsMod.LOGGER.warn("match connect: connect screen was lost, re-opening it")
+            runCatching {
+                net.minecraft.client.gui.screens.ConnectScreen.startConnecting(
+                    com.hhfps.client.screen.HhfpsMainMenuScreen(), mc,
+                    net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(addr), data, false, null,
+                )
+            }.onFailure { com.hhfps.HhfpsMod.LOGGER.error("match connect: retry failed: {}", it.toString()) }
+        }
+        MatchmakerClient.resetLocal()
     }
 
     /** Debug aid: after the menu has settled, grab a screenshot so the render can be inspected (env HHFPS_CAPTURE=1). */
@@ -238,15 +279,30 @@ object HhfpsClient {
      * Dev helper (env `HHFPS_AUTOLOADOUT`): after the server syncs the gun list on login, push a
      * loadout without clicking the UI. Used by the automated end-to-end test.
      */
+    private var loginLoadoutPushed = false
+
     /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
     fun syncPendingLoadout(serverCode: String) {
-        val pending = com.hhfps.client.loadout.PendingLoadout.load()
-        if (pending.isBlank()) return
-        // always consume the file: a stale offline edit must never overwrite the server copy twice in a row
-        com.hhfps.client.loadout.PendingLoadout.clear()
-        if (pending == serverCode) return
-        com.hhfps.HhfpsMod.LOGGER.info("pushing locally edited loadout after login")
-        net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.hhfps.net.HhfpsPackets.SetLoadoutPayload(pending))
+        // Offline edits first, then the client's own record: both beat a server copy this player never
+        // chose (a dedicated server that never saw an edit keeps answering with the starter kit).
+        var local = com.hhfps.client.loadout.PendingLoadout.load()
+        if (local.isNotBlank()) {
+            // always consume the file: a stale offline edit must never overwrite the server copy twice in a row
+            com.hhfps.client.loadout.PendingLoadout.clear()
+        }
+        if (local.isBlank()) local = com.hhfps.client.loadout.LocalLoadout.load()
+        if (local.isBlank()) local = com.hhfps.client.loadout.LocalLoadout.mirrorOfOwn()
+        if (local.isBlank()) return
+        com.hhfps.client.loadout.LocalLoadout.save(local)
+        // once per connection: the pushed copy comes back through the same sync handler (possibly
+        // sanitized), and answering every snapshot would loop forever
+        if (loginLoadoutPushed) return
+        loginLoadoutPushed = true
+        if (local == serverCode) return
+        com.hhfps.HhfpsMod.LOGGER.info("pushing the player's own loadout after login")
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(
+            com.hhfps.net.HhfpsPackets.SetLoadoutPayload(local),
+        )
     }
 
     fun maybeAutoLoadout() {
@@ -350,12 +406,16 @@ object HhfpsClient {
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
             com.hhfps.client.ClientState.clearMatchState()
             com.hhfps.client.ClientState.inMatch = false
+            // leaving the server also ends the matchmaking handshake: no leftover "assigned" may
+            // reconnect us into the match we just left
+            com.hhfps.client.MatchmakerClient.resetLocal()
             if (com.hhfps.client.ClientState.lastNotice == null) {
                 com.hhfps.client.ClientState.lastNotice = "已离开对局服务器"
             }
         }
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn> {
             com.hhfps.client.ClientState.clearMatchState()
+            loginLoadoutPushed = false
         }
 
         // Clicks on the HHFPS strip inside TaCZ's refit screen (saving/loading presets, gun codes)
@@ -429,6 +489,9 @@ object HhfpsClient {
                         val player = mc.player
                         if (player != null && com.hhfps.client.lobby.LobbyWorld.inRangeArea()) {
                             com.hhfps.HhfpsMod.LOGGER.info("range: ESC -> back to the lobby")
+                            // optimistic: the range_state packet lands a few ms later, and until it does the
+                            // tick below would close the very menu this ESC is opening
+                            com.hhfps.client.ClientState.inRange = false
                             player.connection.sendCommand("hhfps range leave")
                         }
                         true

@@ -499,13 +499,34 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
     private fun onStartMatch() {
         val name = Minecraft.getInstance().user.name
         when (MatchmakerClient.phase) {
-            MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> MatchmakerClient.leave(name)
+            MatchmakerClient.Phase.QUEUED, MatchmakerClient.Phase.ASSIGNED -> {
+                MatchmakerClient.leave(name)
+                // cancelling is not a match attempt any more: the lobby world went away when the queue
+                // started, so bring it straight back instead of leaving the player in the flat menu
+                val mc = Minecraft.getInstance()
+                if (mc.connection == null) {
+                    com.hhfps.client.lobby.LobbyWorld.resume()
+                    if (mc.screen !is HhfpsMainMenuScreen) mc.setScreen(HhfpsMainMenuScreen())
+                }
+            }
             MatchmakerClient.Phase.IDLE -> {
                 // drop the local lobby world now: the connect that follows a match must not have to
                 // shut an integrated server down (that is what looked like a black screen)
-                com.hhfps.client.lobby.LobbyWorld.leaveForMatch()
-                com.hhfps.client.ClientState.lastNotice = null
-                MatchmakerClient.join(name, "")
+                com.hhfps.client.lobby.LobbyWorld.leaveForMatch {
+                    val mc = Minecraft.getInstance()
+                    // keep the dark progress screen: dropping back to the 2D menu for the moment
+                    // between the teardown and the connect flashes the menu background
+                    val progress = mc.screen as? com.hhfps.client.lobby.LocalTeardownScreen
+                    if (progress != null) {
+                        progress.matchmaking = true
+                        progress.phaseText = "正在进入匹配…"
+                        progress.subText = "向匹配服务排队"
+                    } else {
+                        runCatching { mc.setScreen(HhfpsMainMenuScreen()) }
+                    }
+                    com.hhfps.client.ClientState.lastNotice = null
+                    MatchmakerClient.join(name, "")
+                }
             }
         }
     }

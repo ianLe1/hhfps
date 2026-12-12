@@ -24,12 +24,25 @@ object RadarService {
     /** shooter uuid -> game time of the last bullet they fired */
     private val lastNoise = HashMap<UUID, Long>()
 
+    /** player uuid -> game time of the last movement sound (footsteps), only used by 超感耳机 */
+    private val lastSound = HashMap<UUID, Long>()
+
     fun onBulletSpawned(shooter: ServerPlayer?) {
         if (shooter == null) return
         lastNoise[shooter.uuid] = shooter.level().gameTime
     }
 
     fun onBulletEntityType(typeId: String): Boolean = typeId.contains("bullet")
+
+    /** Movement noise bookkeeping: a sprinting / walking player is audible to a headset wearer. */
+    private fun trackMovementNoise(players: List<ServerPlayer>) {
+        val now = players.firstOrNull()?.level()?.gameTime ?: return
+        for (player in players) {
+            if (!player.isAlive) continue
+            val moving = player.isSprinting || player.getDeltaMovement().horizontalDistanceSqr() > 0.0025
+            if (moving) lastSound[player.uuid] = now
+        }
+    }
 
     fun tick() {
         for (instance in MatchManager.instances()) {
@@ -38,8 +51,14 @@ object RadarService {
             val server = level.server ?: continue
             val players = instance.allPlayers.mapNotNull { server.playerList.getPlayer(it) }
             if (players.size < 2) continue
+            trackMovementNoise(players)
             for (observer in players) {
                 val myTeam = instance.teamOf(observer) ?: continue
+                // 超感耳机: longer sound memory and a real listening radius (walls do not matter)
+                val gear = com.hhfps.common.equipment.SpecialEquipmentService.equipped(observer)
+                val gunshotWindow = com.hhfps.core.RadarRules.SOUND_MEMORY_SECONDS
+                val soundWindow = com.hhfps.core.EquipmentRules.soundMemorySeconds(gear)
+                val listenRadius = com.hhfps.core.EquipmentRules.revealDistance(gear)
                 val myEye = observer.position().add(0.0, EYE, 0.0)
                 val look = observer.lookAngle
                 val entries = StringBuilder()
@@ -57,8 +76,14 @@ object RadarService {
                                 canSee(level, ally.position().add(0.0, EYE, 0.0), ally.lookAngle, targetEye)
                         }
                     }
-                    val noiseAge = lastNoise[target.uuid]?.let { (level.gameTime - it) / 20 } ?: Int.MAX_VALUE
-                    val heard = RadarRules.shouldRememberSound(if (noiseAge == Int.MAX_VALUE) 99999 else noiseAge.toInt())
+                    val gunAge = lastNoise[target.uuid]?.let { ((level.gameTime - it) / 20).toInt() } ?: Int.MAX_VALUE
+                    val stepAge = lastSound[target.uuid]?.let { ((level.gameTime - it) / 20).toInt() } ?: Int.MAX_VALUE
+                    val gunshotHeard = gunAge in 0..gunshotWindow
+                    val distance = target.position().distanceTo(observer.position())
+                    // the headset hears footsteps too, and only within its listening radius
+                    val stepHeard = com.hhfps.core.EquipmentRules.hypersenseReveals(gear, stepAge, distance) &&
+                        stepAge <= soundWindow
+                    val heard = gunshotHeard || stepHeard
                     if (!RadarRules.isVisible(seenBySelf, seenByAlly, heard)) continue
                     val kind = if (seenBySelf || seenByAlly) "seen" else "heard"
                     entries.append(target.x).append('|').append(target.y).append('|').append(target.z)
