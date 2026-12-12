@@ -117,6 +117,14 @@ object HhfpsClientConfig {
         .comment("Server address the main menu connects to (host[:port]).")
         .define("server.address", "localhost:25565")
 
+    /**
+     * 默认翻滚距离（格）。外骨骼按移速倍率放大：100% 移速时是这个值，+100% 移速时翻倍。
+     * 改完重新进一次世界生效（翻滚在客户端起手时读取）。
+     */
+    val dodgeBlocks: ModConfigSpec.ConfigValue<Double> = builder
+        .comment("Default dodge distance in blocks (exoskeleton doubles it).")
+        .defineInRange("movement.dodge_blocks", com.hhfps.core.EquipmentRules.DODGE_BLOCKS_DEFAULT, 0.5, 12.0)
+
     /** Comma separated map ids offered by the main menu picker. */
     val mapOptions: ModConfigSpec.ConfigValue<String> = builder
         .comment("Comma separated map ids offered by the main menu picker.")

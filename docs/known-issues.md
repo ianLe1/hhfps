@@ -379,3 +379,13 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   风险高于收益，暂缓并在此登记。
 - 超感耳机「同步小地图」按 `docs/decisions.md` 2.5.4 由我方 HUD 雷达承担（Xaero 无稳定标记 API），
   不作为缺口。
+
+## 翻滚距离（ParCool）
+
+ParCool 自己没有「翻滚几格」的配置项，距离由 `EntityUtil.getHorizontalMaximumSpeed` 决定。本 mod 用
+`client.parkour.DodgeDistanceMixin` 把那次取速度重定向成「目标距离 / 12 tick」，目标距离读
+`config/hhfps-client.toml` 的 `[movement] dodge_blocks`（默认 2.0，范围 0.5–12.0），并按玩家当前移速
+相对基础移速的倍率放大（外骨骼 +100% 移速 → 翻倍）。改配置后重新进世界生效；生效时日志里会有
+`dodge distance rule active: speedRatio=… distance=… blocks`。
+
+注意：重定向的目标是**静态方法**，处理器必须是 `static`，否则 Mixin 会静默跳过（`require = 0`）。

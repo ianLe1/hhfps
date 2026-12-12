@@ -39,13 +39,19 @@ public class DodgeDistanceMixin {
                 ratio = player.getAttributeValue(Attributes.MOVEMENT_SPEED) / base;
             }
         }
-        double perTick = EquipmentRules.INSTANCE.dodgeSpeedPerTick(ratio);
+        double base = 2.0;
+        try {
+            base = com.hhfps.config.HhfpsClientConfig.INSTANCE.getDodgeBlocks().get();
+        } catch (Throwable ignored) {
+            // config not loaded yet (very early tick): fall back to the built-in default
+        }
+        double perTick = EquipmentRules.INSTANCE.dodgeSpeedPerTick(ratio, base);
         if (!hhfps$reported) {
             hhfps$reported = true;
             org.slf4j.LoggerFactory.getLogger("hhfps").info(
                 "dodge distance rule active: speedRatio={} distance={} blocks speed={}/tick",
                 String.format("%.3f", ratio),
-                String.format("%.2f", EquipmentRules.INSTANCE.dodgeDistanceBlocks(ratio)),
+                String.format("%.2f", EquipmentRules.INSTANCE.dodgeDistanceBlocks(ratio, base)),
                 String.format("%.4f", perTick)
             );
         }

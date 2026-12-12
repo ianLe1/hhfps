@@ -19,11 +19,16 @@ object EquipmentRules {
     const val DODGE_BLOCKS_DEFAULT = 2.0
 
     /** 翻滚距离：以默认 2 格为基准，跟着移速倍率走，最多按 3 倍算（避免长枪冲刺时飞出去）。 */
-    fun dodgeDistanceBlocks(speedRatio: Double): Double =
-        DODGE_BLOCKS_DEFAULT * speedRatio.coerceIn(1.0, 3.0)
+    fun dodgeDistanceBlocks(
+        speedRatio: Double,
+        baseBlocks: Double = DODGE_BLOCKS_DEFAULT,
+    ): Double = baseBlocks * speedRatio.coerceIn(1.0, 3.0)
 
     /** 翻滚时每 tick 应该给的速度（格/tick），供 ParCool 的 `Dodge` 注入直接使用。 */
-    fun dodgeSpeedPerTick(speedRatio: Double): Double = dodgeDistanceBlocks(speedRatio) / DODGE_TICKS
+    fun dodgeSpeedPerTick(
+        speedRatio: Double,
+        baseBlocks: Double = DODGE_BLOCKS_DEFAULT,
+    ): Double = dodgeDistanceBlocks(speedRatio, baseBlocks) / DODGE_TICKS
 
     /**
      * 外骨骼"滑铲距离 +100%": ParCool 没有滑铲距离属性，只有 `slide_down_deceleration`。
