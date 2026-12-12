@@ -26,6 +26,13 @@ object LoadoutController {
     /** True only after the player emptied the last slot on purpose: an empty copy is never pushed otherwise. */
     private var allowEmptyPush = false
 
+    /**
+     * The special-equipment slot is edited on its own, so it must not ride along on gun edits.
+     * Without this flag a gun click made before the first server sync pushed an empty special slot
+     * and silently unequipped the item.
+     */
+    private var specialEdited = false
+
     val loadout: Loadout get() = current
 
     /** Called every client tick to flush debounced changes. */
@@ -33,8 +40,15 @@ object LoadoutController {
         val code = ClientState.loadoutCode
         if (code != lastSyncedServerCode) {
             lastSyncedServerCode = code
-            // adopt the server copy unless the player has unsaved local edits
-            if (!localEdited) current = decode(code)
+            // adopt the server copy: the guns unless the player has unsaved edits, and always the
+            // special slot unless the player changed that slot themselves in this session
+            if (!localEdited) {
+                current = decode(code)
+                specialEdited = false
+            } else {
+                val server = decode(code)
+                if (!specialEdited) current = current.copy(special = server.special)
+            }
         }
         if (dirtyAt == 0L || System.currentTimeMillis() - dirtyAt < 120L) return
         dirtyAt = 0L
@@ -43,6 +57,7 @@ object LoadoutController {
 
     fun equip(slot: String, gunId: String) {
         if (slot !in Loadout.GUN_SLOTS) return
+        seedFromServer()
         val prev = current.gunOf(slot)
         // same gun -> keep what is on the slot; new gun -> restore what it was last configured with
         val attachments = when {
@@ -54,13 +69,16 @@ object LoadoutController {
     }
 
     fun setAttachment(slot: String, type: String, attId: String?) {
+        seedFromServer()
         val spec = current.gunOf(slot) ?: return
         current = current.withGun(slot, spec.withAttachment(type, attId))
         markEdited()
     }
 
     fun setSpecial(id: String) {
+        seedFromServer()
         current = current.copy(special = id)
+        specialEdited = true
         markEdited()
     }
 
@@ -77,6 +95,22 @@ object LoadoutController {
     }
 
     fun codeOrNull(): String? = runCatching { LoadoutCodec.encode(current) }.getOrNull()
+
+    /**
+     * Fold in the last server snapshot before an edit, so a change to one slot never pushes a stale
+     * copy of the other three (that is what silently emptied the special slot).
+     */
+    private fun seedFromServer() {
+        val code = ClientState.loadoutCode
+        if (code.isBlank()) return
+        val server = decode(code)
+        current = Loadout(
+            primary = current.primary ?: server.primary,
+            secondary = current.secondary ?: server.secondary,
+            tactical = current.tactical ?: server.tactical,
+            special = if (specialEdited) current.special else server.special,
+        )
+    }
 
     private fun markEdited() {
         localEdited = true

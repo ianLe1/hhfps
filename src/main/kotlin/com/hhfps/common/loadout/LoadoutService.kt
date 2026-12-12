@@ -179,7 +179,10 @@ object LoadoutService {
             primary = specAt(0),
             secondary = specAt(1),
             tactical = specAt(2),
-            special = player.persistentData.getString("hhfps_special_equip").orEmpty().ifBlank { "" },
+            // the persistent-data key is wiped when the lobby world is rebuilt; the mirrored loadout
+            // file keeps the answer, so fall back to it instead of recording "no special equipment"
+            special = player.persistentData.getString("hhfps_special_equip").orEmpty()
+                .ifBlank { LoadoutStore.get(player).special },
         )
         val sanitized = sanitize(loadout).loadout
         if (sanitized == LoadoutStore.get(player)) return false

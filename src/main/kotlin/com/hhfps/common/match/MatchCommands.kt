@@ -110,6 +110,10 @@ object MatchCommands {
                                     val id = StringArgumentType.getString(ctx, "special")
                                     if (id == "none") {
                                         player.persistentData.remove("hhfps_special_equip")
+                                        com.hhfps.common.loadout.LoadoutStore.set(
+                                            player,
+                                            com.hhfps.common.loadout.LoadoutStore.get(player).copy(special = ""),
+                                        )
                                         com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
                                         ok(ctx.source, "特殊装备已清空")
                                         return@executes 1
@@ -120,6 +124,10 @@ object MatchCommands {
                                         return@executes 0
                                     }
                                     player.persistentData.putString("hhfps_special_equip", normalized)
+                                    com.hhfps.common.loadout.LoadoutStore.set(
+                                        player,
+                                        com.hhfps.common.loadout.LoadoutStore.get(player).copy(special = normalized),
+                                    )
                                     com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
                                     player.persistentData.putString("hhfps_special_equip", normalized)
                                     ok(ctx.source, "特殊装备已设为 ${com.hhfps.core.SpecialEquipment.displayNameOf(normalized)}")
