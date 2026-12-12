@@ -27,7 +27,13 @@ object LobbyWorld {
     /** True while the client is inside the local lobby world (menu is an overlay there). */
     @Volatile
     var inLobby = false
-        private set
+
+    /**
+     * True when the local hall was torn down to go queueing. Cancelling the queue must then bring the
+     * hall back instead of leaving the player in the flat menu of the matchmaking server.
+     */
+    @Volatile
+    var leftForQueue = false
 
     /** True while the menu is up in the lobby: the player model is flipped to face the camera. */
     @Volatile
@@ -92,6 +98,7 @@ object LobbyWorld {
      * wait for: the spin exits immediately and [onDone] continues to matchmaking.
      */
     fun leaveForMatch(onDone: () -> Unit) {
+        if (inLobby) leftForQueue = true
         val mc = Minecraft.getInstance()
         if (!enabled() || mc.level == null || !mc.hasSingleplayerServer()) {
             onDone()

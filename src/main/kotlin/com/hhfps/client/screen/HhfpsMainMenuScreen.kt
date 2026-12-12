@@ -507,6 +507,13 @@ class HhfpsMainMenuScreen : Screen(Component.literal("HHFPS")) {
                 if (mc.connection == null) {
                     com.hhfps.client.lobby.LobbyWorld.resume()
                     if (mc.screen !is HhfpsMainMenuScreen) mc.setScreen(HhfpsMainMenuScreen())
+                } else if (com.hhfps.client.lobby.LobbyWorld.leftForQueue) {
+                    // we are still on the matchmaking server: drop that connection and reopen the hall
+                    com.hhfps.client.lobby.LobbyWorld.leftForQueue = false
+                    com.hhfps.HhfpsMod.LOGGER.info("queue cancelled: leaving the matchmaking server, restoring the hall")
+                    mc.disconnect()
+                    com.hhfps.client.lobby.LobbyWorld.resume()
+                    mc.setScreen(HhfpsMainMenuScreen())
                 }
             }
             MatchmakerClient.Phase.IDLE -> {

@@ -141,6 +141,15 @@ object HhfpsClient {
             }
             return
         }
+        // dev flow probe: queue from anywhere in a lobby (the dedicated-server path has no menu screen)
+        if (System.getenv("HHFPS_AUTOMATCH") == "1" && screen == null && !com.hhfps.client.ClientState.inMatch &&
+            MatchmakerClient.phase == MatchmakerClient.Phase.IDLE
+        ) {
+            if (++devAutoMatchTicks == 300) {
+                com.hhfps.HhfpsMod.LOGGER.info("auto-match(dev): queueing as {}", mc.user.name)
+                MatchmakerClient.join(mc.user.name, "")
+            }
+        }
         if (screen is com.hhfps.client.screen.HhfpsMainMenuScreen) {
             val name = mc.user.name
             // keep polling while the menu is open: the status response also feeds the map pool
@@ -280,6 +289,7 @@ object HhfpsClient {
      * loadout without clicking the UI. Used by the automated end-to-end test.
      */
     private var loginLoadoutPushed = false
+    private var devAutoMatchTicks = 0
 
     /** After login: if the local (pre-connection) loadout differs from the server copy, push it. */
     fun syncPendingLoadout(serverCode: String) {
