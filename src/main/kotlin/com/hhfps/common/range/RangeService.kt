@@ -51,6 +51,12 @@ object RangeService {
         RangeArena.buildIfNeeded(level, origin)
         val sp = RangeArena.spawnPos(origin)
         player.setGameMode(GameType.SURVIVAL)
+        // The lobby hands out creative flight; a stale `flying` flag from it keeps several parkour
+        // actions unavailable in the range, so clear it explicitly on the way in.
+        player.abilities.mayfly = false
+        player.abilities.flying = false
+        player.setNoGravity(false)
+        player.onUpdateAbilities()
         player.inventory.clearContent()
         player.setHealth(player.maxHealth)
         player.foodData.foodLevel = 20
@@ -63,6 +69,7 @@ object RangeService {
             Component.literal("已进入本地靶场：按 1/2/3 切换配装，弹药自动补充，/hhfps range leave 返回大厅"),
         )
         notifier(player, true)
+        logParkour(player, "enter")
         HhfpsMod.LOGGER.info("range: {} entered", player.gameProfile.name)
     }
 
@@ -112,6 +119,7 @@ object RangeService {
         LoadoutService.syncFromInventory(player)
         com.hhfps.common.equipment.SpecialEquipmentService.tick(player, player.tickCount)
         if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
+        if (player.tickCount % 200 == 0) logParkour(player, "tick")
         // fell off the deck: put them back on the firing line
         if (player.y < RangeArena.CY - 8) {
             val sp = RangeArena.spawnPos(originByPlayer[player.uuid] ?: RangeArena.CX)
@@ -138,6 +146,29 @@ object RangeService {
                 player.inventory.add(stack)
             }
         }
+    }
+
+    /**
+     * Dev probe for the "跑酷在靶场里被禁用" report: prints the state ParCool's own action gates read.
+     *
+     * ParCool is not a compile dependency (it is optional), so everything is looked up reflectively;
+     * a missing mod simply logs `unavailable`.
+     */
+    private fun logParkour(player: ServerPlayer, stage: String) {
+        val stamina = runCatching {
+            val api = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
+            val read = api.getMethod("get", net.minecraft.world.entity.player.Player::class.java)
+                .invoke(null, player)
+            val max = api.getMethod("max").invoke(read) as Double
+            val value = api.getMethod("value").invoke(read) as Double
+            val exhausted = api.getMethod("isExhausted").invoke(read) as Boolean
+            "%.1f/%.1f exhausted=%s".format(value, max, exhausted)
+        }.getOrElse { "unavailable(${it.javaClass.simpleName})" }
+        HhfpsMod.LOGGER.info(
+            "parkour probe[{}]: gameMode={} mayfly={} flying={} onGround={} stamina={}",
+            stage, player.gameMode.gameModeForPlayer, player.abilities.mayfly, player.abilities.flying,
+            player.onGround(), stamina,
+        )
     }
 
     /** Keep the client's menu-overlay logic in step with the server's idea of where the player is. */

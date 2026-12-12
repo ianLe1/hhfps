@@ -173,6 +173,11 @@ object LoadoutService {
         // 局内禁止改枪: never absorb refit changes while the player's match is running
         val live = com.hhfps.common.match.MatchManager.instanceOf(player)
         if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) return false
+        // The hotbar only counts as truth where the mod itself handed the kit out (range / match).
+        // In the lobby the player still carries the previous session's guns, so reading them would
+        // undo whatever was just picked in the menu — that is the "总是回退到 k416" report.
+        val outfitted = com.hhfps.common.range.RangeService.isInRange(player) || live != null
+        if (!outfitted) return false
         val inv = player.inventory
         fun specAt(index: Int): GunSpec? = TaczBridge.specOf(inv.getItem(index))
         var loadout = Loadout(
@@ -184,7 +189,11 @@ object LoadoutService {
             special = player.persistentData.getString("hhfps_special_equip").orEmpty()
                 .ifBlank { LoadoutStore.get(player).special },
         )
+        // an empty hand (inventory being cleared while the world switches) must never erase the
+        // saved loadout: that would re-apply the starter kit on the next login
+        if (loadout.primary == null && loadout.secondary == null && loadout.tactical == null) return false
         val sanitized = sanitize(loadout).loadout
+        if (sanitized.isEmpty) return false
         if (sanitized == LoadoutStore.get(player)) return false
         LoadoutStore.set(player, sanitized)
         HhfpsMod.LOGGER.info(

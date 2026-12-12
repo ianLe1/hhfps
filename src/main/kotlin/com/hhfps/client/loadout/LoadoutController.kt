@@ -45,6 +45,18 @@ object LoadoutController {
             if (!localEdited) {
                 current = decode(code)
                 specialEdited = false
+                // a server without a save answers with the starter kit; that must not overwrite what
+                // the player picked before connecting (the "进服后永远回退到 k416" report)
+                if (current.looksLikeStarterKit()) {
+                    val mine = LocalLoadout.load()
+                    if (mine.isNotBlank() && mine != code) {
+                        val restored = decode(mine)
+                        if (!restored.isEmpty) {
+                            current = restored
+                            markEdited()
+                        }
+                    }
+                }
             } else {
                 val server = decode(code)
                 if (!specialEdited) current = current.copy(special = server.special)
@@ -129,6 +141,7 @@ object LoadoutController {
         allowEmptyPush = false
         if (code == lastPushed) return
         lastPushed = code
+        LocalLoadout.save(code)
         val mc = Minecraft.getInstance()
         if (mc.connection == null) {
             PendingLoadout.save(code)
@@ -139,6 +152,10 @@ object LoadoutController {
         PendingLoadout.clear()
         localEdited = false
     }
+
+    private fun Loadout.looksLikeStarterKit(): Boolean =
+        tactical == null && special.isBlank() &&
+            primary?.gunId == "tacz:hk416d" && secondary?.gunId == "tacz:glock_17"
 
     private fun decode(code: String): Loadout {
         if (code.isBlank()) return Loadout()
