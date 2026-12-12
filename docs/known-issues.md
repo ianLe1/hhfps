@@ -281,6 +281,9 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 - 修法：推送成功后立刻 `PendingLoadout.clear()`；登录时先消费文件再决定是否推送（比较后不一致才推）。
 - 第二处：`mouseClicked` 里槽位卡片是整块命中区，把里面的「改枪」按钮吞掉了 → 按钮矩形必须先判。
 - 槽位语义（用户口径）：主武器=长枪、副武器=手枪/近战、战术装备=重武器/投掷物、特殊装备=11 件池。
+- 狂暴针剂的换弹加速是"改起表时间"而不是改枪械数据：`GunReloadSpeedMixin` 扣掉
+  `reloadTimestamp`，所以客户端换弹动画会比服务端计时略快（视觉提前完成），这是刻意的取舍——
+  不碰枪械 JSON 就不会污染改枪码与配装快照。
   用 TaCZ gun index 的 `type` 字段（rifle/smg/dmr/sniper/shotgun/mg、pistol、rpg…）在
   `core/GunSlots.kt` 里统一过滤，服务端再按同一规则校验（`sanitize`）。
 

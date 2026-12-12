@@ -27,6 +27,15 @@ object EquipmentRules {
     const val RAGE_SPEED_MULTIPLIER = 2.5
     const val RAGE_HEALTH_COST_PER_SECOND = 1.0f
 
+    /** 狂暴针剂: +50% reload speed, i.e. a reload finishes in 1/1.5 of its normal time. */
+    const val RAGE_RELOAD_SPEED_MULTIPLIER = 1.5
+
+    /** Milliseconds the reload timer is pulled back for a [reloadMillis]-long reload while raging. */
+    fun rageReloadSavingMillis(reloadMillis: Long): Long {
+        if (reloadMillis <= 0L) return 0L
+        return (reloadMillis * (1.0 - 1.0 / RAGE_RELOAD_SPEED_MULTIPLIER)).toLong()
+    }
+
     // ---- 6. 喷气背包 jet_pack
     const val JET_BOOST = 0.75
 
