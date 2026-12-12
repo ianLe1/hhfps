@@ -62,6 +62,15 @@ object LoadoutController {
                 if (!specialEdited) current = current.copy(special = server.special)
             }
         }
+        // 局内禁止改枪/换配装: drop the edit instead of queueing it. A pending push used to survive the
+        // match and overwrite the server copy with whatever the match hands out ("配装回退" again).
+        if (ClientState.inMatch) {
+            if (dirtyAt != 0L) {
+                dirtyAt = 0L
+                PendingLoadout.clear()
+            }
+            return
+        }
         if (dirtyAt == 0L || System.currentTimeMillis() - dirtyAt < 120L) return
         dirtyAt = 0L
         flush()
@@ -139,6 +148,11 @@ object LoadoutController {
             return
         }
         allowEmptyPush = false
+        if (ClientState.inMatch) {
+            // the server rejects loadout changes during a live match; never leave it pending
+            PendingLoadout.clear()
+            return
+        }
         if (code == lastPushed) return
         lastPushed = code
         LocalLoadout.save(code)

@@ -139,7 +139,13 @@
   `AbstractGunItem.startReload(...)` 返回时把 `ShooterDataHolder.reloadTimestamp` 往前挪
   `整段换弹时长 × (1 - 1/1.5)`（时长取枪械数据 feed+cooldown，规则在
   `core/EquipmentRules.rageReloadSavingMillis`，`RageReloadTest` 覆盖），枪械数据本身不改。
-  仍需外部 mod 支持的部分（后坐力/散布恢复、翻滚动距离）记录为后续。
+  ✅ 外骨骼电量上限已按 "5×体力上限" 读 ParCool 的 `parcool:max_stamina`，狂暴针剂通过
+  `parcool:stamina_recovery` 的临时修饰符实现 +50% 体力恢复（`common/parkour/ParkourBridge`，
+  缺 ParCool 静默降级）。
+  仍需外部 mod 支持的部分：**后坐力/散布恢复**（TaCZ 无公开 API）、**翻滚/滑铲距离 +100%**
+  （ParCool 的 Dodge/Slide 直接改 `deltaMovement`，没有 per-player 钩子，硬改需要 mixin 到动作类，
+  风险高，暂缓）。超感耳机的"同步小地图"按 `docs/decisions.md` 2.5.4 的既定方案由我方 HUD
+  叠加层承担（不 Mixin Xaero 渲染），因此不算缺口。
 - 旧批次记录（已并入上面）：：外骨骼（+15% 移速、免疫摔落）、起搏器（致命伤免疫一次并回到 40% 血，
   换配装重置）、狂暴针剂（血量 ≤40% 且冷却 60s 外 → 5s 加速+力量）、超感耳机（声音记忆 8s、雷达半径 140）、
   自爆冷罐（死亡时 5 格烟幕 + 附近敌人缓慢）、信号弹（每 45s 自动标记 40 格内敌人）。

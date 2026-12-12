@@ -296,6 +296,14 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   用 TaCZ gun index 的 `type` 字段（rifle/smg/dmr/sniper/shotgun/mg、pistol、rpg…）在
   `core/GunSlots.kt` 里统一过滤，服务端再按同一规则校验（`sanitize`）。
 
+## 2026-12-12 局内的待推送配装必须丢弃而不是排队
+
+- 现象：进对局后服务端日志出现 `loadout change rejected during live match: Tester`，
+  客户端 `LoadoutController` 的 120ms 去抖队列仍拿着一条编辑，对局结束后会推上去，
+  把局内发下来的枪写回存档（又一次"配装回退"）。
+- 修法：`LoadoutController.tick()` 在 `ClientState.inMatch` 时直接清 `dirtyAt` 与 `PendingLoadout`；
+  `flush()` 再加一道兜底，局内不发包也不写待推送文件。局内 `LoadoutService` 依旧拒绝改配装。
+
 ## 2026-12-12 部署 jar 时不要覆盖运行中的服务端
 
 - 现象：服务端日志刷 `matchmaker queue handler error: com/hhfps/common/match/MatchmakerService$QueueEntry`，
