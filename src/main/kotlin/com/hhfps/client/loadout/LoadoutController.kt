@@ -41,6 +41,10 @@ object LoadoutController {
             lastSyncedServerCode = code
             // adopt the server copy: the guns unless the player has unsaved edits, and always the
             // special slot unless the player changed that slot themselves in this session
+            // adopting the server copy is not an edit: remember it as "already pushed" so the next
+            // flush does not echo it straight back (that echo is what re-gave the kit every few
+            // seconds and kept wiping the special equipment state).
+            lastPushed = code
             if (!localEdited) {
                 current = decode(code)
                 specialEdited = false

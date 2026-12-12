@@ -74,7 +74,11 @@ class EquipmentRulesTest {
     fun supplyPackHealsAfterCombatCooldown() {
         val pack = "hhfps:supply_pack"
         assertEquals(0f, EquipmentRules.supplyHeal(pack, EquipmentRules.SUPPLY_OOC_SECONDS - 1, 10f, 20f), 1.0e-4f)
-        assertTrue(EquipmentRules.supplyHeal(pack, EquipmentRules.SUPPLY_OOC_SECONDS, 10f, 20f) > 0f)
+        // gradual: at most SUPPLY_REGEN_HP_PER_SECOND per call, never a full instant heal
+        assertEquals(
+            EquipmentRules.SUPPLY_REGEN_HP_PER_SECOND,
+            EquipmentRules.supplyHeal(pack, EquipmentRules.SUPPLY_OOC_SECONDS, 10f, 20f), 1.0e-4f,
+        )
         assertEquals(0f, EquipmentRules.supplyHeal(pack, 99, 20f, 20f), 1.0e-4f)
         assertEquals(0f, EquipmentRules.supplyHeal(null, 99, 1f, 20f), 1.0e-4f)
     }

@@ -35,6 +35,9 @@ object SpecialEquipmentService {
     private val lastJetAt = HashMap<UUID, Boolean>()          // true = jet already used this airtime
     private val rageLastHit = HashMap<UUID, Long>()
 
+    /** 狂暴针剂注射到期时间（gameTime tick）。第四格的针剂是物品，注射后才进入这段窗口。 */
+    private val rageUntil = HashMap<UUID, Long>()
+
     /** Flare markers: (level, landing pos, expiresAtGameTime, ownerUuid, decorative entity) */
     private data class Flare(
         val pos: Vec3,
@@ -67,6 +70,40 @@ object SpecialEquipmentService {
         return EquipmentRules.sneakJumpBlocked(equipped(player), player.isShiftKeyDown, since.coerceAtLeast(0))
     }
 
+    /**
+     * Per-tick upkeep for the pieces that must react the instant the player presses something.
+     *
+     * 喷气背包 samples "airborne + holding shift" once per tick; the one-second [tick] used to miss
+     * that key press almost every time, which read as "喷气背包没有用".
+     */
+    fun tickFast(player: ServerPlayer) {
+        when (equipped(player)) {
+            "hhfps:jet_pack" -> jetPackFast(player)
+            // 静步鞋: nothing to do per tick beyond staying silent
+            "hhfps:silent_boots" -> player.isSilent = true
+        }
+    }
+
+    private fun jetPackFast(player: ServerPlayer) {
+        if (player.onGround()) {
+            lastJetAt[player.uuid] = false
+            return
+        }
+        if (lastJetAt[player.uuid] == true) return
+        if (!player.isShiftKeyDown) return
+        val dir = player.getDeltaMovement()
+        val boost = Vec3(dir.x, 0.0, dir.z)
+        val norm = if (boost.lengthSqr() > 1.0e-4) boost.normalize()
+        else player.lookAngle.multiply(1.0, 0.0, 1.0).normalize()
+        player.setDeltaMovement(norm.x * EquipmentRules.JET_BOOST, 0.55, norm.z * EquipmentRules.JET_BOOST)
+        player.hurtMarked = true
+        lastJetAt[player.uuid] = true
+        player.level().playSound(
+            null, player.blockPosition(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 0.6f, 1.4f,
+        )
+        HhfpsMod.LOGGER.info("jet pack: {} boosted", player.gameProfile.name)
+    }
+
     // ---- per-second upkeep ----
 
     fun tick(player: ServerPlayer, tick: Int) {
@@ -74,14 +111,15 @@ object SpecialEquipmentService {
         val moving = player.isSprinting || player.getDeltaMovement().horizontalDistanceSqr() > 0.0025
         when (item) {
             "hhfps:exoskeleton" -> exoskeletonTick(player, moving)
-            "hhfps:rage_serum" -> rageTick(player)
+            "hhfps:rage_serum" -> if (isRaging(player)) rageTick(player) else clearSpeedModifier(player)
             "hhfps:silent_boots" -> silentBootsTick(player)
-            "hhfps:jet_pack" -> jetPackTick(player)
+            "hhfps:jet_pack" -> clearSpeedModifier(player)
             "hhfps:supply_pack" -> supplyTick(player)
             "hhfps:flare" -> clearSpeedModifier(player)
             else -> clearSpeedModifier(player)
         }
-        if (item != "hhfps:exoskeleton") clearSpeedModifier(player)
+        // 外骨骼与狂暴针剂自己管理移速加成；别的装备每次 tick 都要把加成清掉
+        if (item != "hhfps:exoskeleton" && !isRaging(player)) clearSpeedModifier(player)
         if (item != "hhfps:silent_boots") player.isSilent = false
         // 狂暴针剂 also boosts ParCool stamina recovery; nothing to do when ParCool is absent
         com.hhfps.common.parkour.ParkourBridge.setRecoveryBoost(player, item == "hhfps:rage_serum")
@@ -111,6 +149,23 @@ object SpecialEquipmentService {
     }
 
     /** 4. 狂暴针剂: +150% speed, 1 HP per second; the TaCZ-side bonuses are logged as pending. */
+    /**
+     * 4. 狂暴针剂：右键注射，[EquipmentRules.RAGE_SERUM_SECONDS] 秒内生效（提前结束则什么都不发生）。
+     * 已经在药效里时拒绝第二次注射，避免浪费针剂。
+     */
+    fun useRageSerum(player: ServerPlayer): Boolean {
+        if (equipped(player) != "hhfps:rage_serum") return false
+        val now = player.level().gameTime
+        if (isRaging(player)) return false
+        rageUntil[player.uuid] = now + EquipmentRules.RAGE_SERUM_SECONDS * 20L
+        HhfpsMod.LOGGER.info("rage serum: {} injected ({}s)", player.gameProfile.name, EquipmentRules.RAGE_SERUM_SECONDS)
+        return true
+    }
+
+    /** 药效是否还在持续（注射后 20 秒内）。 */
+    fun isRaging(player: ServerPlayer): Boolean =
+        (rageUntil[player.uuid] ?: 0L) > player.level().gameTime
+
     private fun rageTick(player: ServerPlayer) {
         applySpeedModifier(player, EquipmentRules.RAGE_SPEED_MULTIPLIER)
         if (player.health > EquipmentRules.RAGE_HEALTH_COST_PER_SECOND) {
@@ -152,10 +207,16 @@ object SpecialEquipmentService {
     /** 3. 综合补给包: full heal + ammo refill after 20s out of combat. */
     private fun supplyTick(player: ServerPlayer) {
         clearSpeedModifier(player)
-        val last = lastDamageAt[player.uuid] ?: Long.MIN_VALUE
-        val seconds = if (last == Long.MIN_VALUE) 999 else ((player.level().gameTime - last) / 20).toInt()
+        // "脱战 20 秒" counts from the last hit; a player who has not been hit yet starts the clock now
+        val now = player.level().gameTime
+        val last = lastDamageAt.putIfAbsent(player.uuid, now) ?: now
+        val seconds = ((now - last) / 20).toInt()
         if (seconds < EquipmentRules.SUPPLY_OOC_SECONDS) return
-        if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
+        // 回血是渐进的（每秒 2 点），不是一过 20 秒就瞬间满血
+        val heal = com.hhfps.core.EquipmentRules.supplyHeal(
+            "hhfps:supply_pack", seconds, player.health, player.maxHealth,
+        )
+        if (heal > 0f) player.setHealth((player.health + heal).coerceAtMost(player.maxHealth))
         com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(player)
         refillMagazine(player)
     }

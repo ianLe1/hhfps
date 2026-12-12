@@ -47,7 +47,9 @@ class EquipmentSpecTest {
     @Test
     fun supplyPackNeedsTwentySecondsOutOfCombat() {
         assertEquals(0f, EquipmentRules.supplyHeal("hhfps:supply_pack", 19, 10f, 20f), 0.001f)
-        assertEquals(10f, EquipmentRules.supplyHeal("hhfps:supply_pack", 20, 10f, 20f), 0.001f)
+        // 脱战后是逐秒回复（2 点/秒），不是瞬间补满
+        assertEquals(2f, EquipmentRules.supplyHeal("hhfps:supply_pack", 20, 10f, 20f), 0.001f)
+        assertEquals(2f, EquipmentRules.supplyHeal("hhfps:supply_pack", 21, 11f, 20f), 0.001f)
         assertEquals(0f, EquipmentRules.supplyHeal("hhfps:supply_pack", 99, 20f, 20f), 0.001f)
     }
 

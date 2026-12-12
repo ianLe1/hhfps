@@ -31,7 +31,7 @@ public class DodgeDistanceMixin {
         require = 0,
         remap = false
     )
-    private float hhfps$dodgeSpeed(LivingEntity entity) {
+    private static float hhfps$dodgeSpeed(LivingEntity entity) {
         double ratio = 1.0;
         if (entity instanceof Player player) {
             double base = player.getAttributeBaseValue(Attributes.MOVEMENT_SPEED);

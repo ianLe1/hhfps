@@ -48,7 +48,7 @@ object WeaponBarLayer {
 
         for (i in 0 until 4) {
             val y = y0 + i * (rowH + gap)
-            val stack = if (i < 3) player.inventory.getItem(i) else ItemStack.EMPTY
+            val stack = player.inventory.getItem(i)
             val selected = i == player.inventory.selected
             val specialId = if (i == 3) specialEquipped(player) else null
 
@@ -62,7 +62,7 @@ object WeaponBarLayer {
             g.drawString(mc.font, "${i + 1}", x + 6, y + 9, if (selected) 0xFFFFFFFF.toInt() else 0x889AA3AE.toInt(), false)
 
             when {
-                i < 3 && !stack.isEmpty -> {
+                !stack.isEmpty -> {
                     g.renderItem(stack, x + 16, y + 5)
                     g.drawString(mc.font, stack.hoverName.string.take(10), x + 38, y + 4, 0xFFFFFFFF.toInt(), true)
                     g.drawString(mc.font, SLOT_LABELS[i], x + 38, y + 15, 0x889AA3AE.toInt(), false)

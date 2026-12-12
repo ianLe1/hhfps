@@ -46,9 +46,15 @@ object EquipmentRules {
     // ---- 3. 综合补给包 supply_pack: kill => full heal; 20s out of combat => full heal + ammo
     const val SUPPLY_OOC_SECONDS = 20
 
+    /** 综合补给包脱战后每秒回复的生命值（回满需要一段时间，而不是瞬间满血）。 */
+    const val SUPPLY_REGEN_HP_PER_SECOND = 2.0f
+
     // ---- 4. 狂暴针剂 rage_serum: +150% speed, -1 HP/s
     const val RAGE_SPEED_MULTIPLIER = 2.5
     const val RAGE_HEALTH_COST_PER_SECOND = 1.0f
+
+    /** 狂暴针剂注射后的持续时间（秒）：右键一针，到期自动结束。 */
+    const val RAGE_SERUM_SECONDS = 20
 
     /** 狂暴针剂: +50% reload speed, i.e. a reload finishes in 1/1.5 of its normal time. */
     const val RAGE_RELOAD_SPEED_MULTIPLIER = 1.5
@@ -176,10 +182,14 @@ object EquipmentRules {
 
     fun shouldDeflectBullet(equipped: String?, roll: Double): Boolean = shouldDeflect(equipped, DEFLECT_START, roll)
 
+    /**
+     * 综合补给包：脱战 [SUPPLY_OOC_SECONDS] 秒后开始回血，每秒 [SUPPLY_REGEN_HP_PER_SECOND] 点，
+     * 直到回满。原来这里一次就返回「缺多少补多少」，实测手感是脱战一过立刻满血。
+     */
     fun supplyHeal(equipped: String?, secondsSinceDamage: Int, currentHealth: Float, maxHealth: Float): Float {
         if (equipped != "hhfps:supply_pack") return 0f
         if (secondsSinceDamage < SUPPLY_OOC_SECONDS) return 0f
-        return (maxHealth - currentHealth).coerceAtLeast(0f)
+        return (maxHealth - currentHealth).coerceIn(0f, SUPPLY_REGEN_HP_PER_SECOND)
     }
 
     fun shouldTriggerRage(equipped: String?, health: Float, maxHealth: Float, secondsSinceLastRage: Int): Boolean =

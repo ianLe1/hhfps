@@ -41,6 +41,7 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         modContainer.registerConfig(ModConfig.Type.COMMON, HhfpsConfig.SPEC)
 
         HhfpsAttributes.register(modEventBus)
+        com.hhfps.registry.HhfpsItems.register(modEventBus)
 
         modEventBus.addListener<RegisterPayloadHandlersEvent> { event ->
             HhfpsPackets.register(event)
@@ -92,12 +93,37 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
                 event.amount = damage
             }
         }
+        // 喷气背包/静步鞋这类要在按键当帧就生效的装备，走每 tick 的快路径
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.tick.PlayerTickEvent.Post> { event ->
+            val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
+            com.hhfps.common.equipment.SpecialEquipmentService.tickFast(player)
+        }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
         // 信号弹: empty-hand right click throws it (keeps gun ADS untouched)
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
-            if (!event.itemStack.isEmpty) return@addListener
-            if (com.hhfps.common.equipment.SpecialEquipmentService.throwFlare(player)) event.isCanceled = true
+            val stack = event.itemStack
+            val svc = com.hhfps.common.equipment.SpecialEquipmentService
+            if (stack.item === com.hhfps.registry.HhfpsItems.FLARE.get()) {
+                if (svc.throwFlare(player)) {
+                    stack.shrink(1)
+                    event.isCanceled = true
+                }
+                return@addListener
+            }
+            if (stack.item === com.hhfps.registry.HhfpsItems.RAGE_SERUM.get()) {
+                if (svc.useRageSerum(player)) {
+                    stack.shrink(1)
+                    player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal("狂暴针剂已注射"), true,
+                    )
+                    event.isCanceled = true
+                }
+                return@addListener
+            }
+            // 信号弹没有物品时也能丢（老存档里的第四格只有状态）
+            if (!stack.isEmpty) return@addListener
+            if (svc.throwFlare(player)) event.isCanceled = true
         }
         // 起搏器倒地期间不能开枪（右键开火/瞄准一律拦下）
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem> { event ->

@@ -21,6 +21,9 @@ object LoadoutService {
     private const val SLOT_SECONDARY = 1
     private const val SLOT_TACTICAL = 2
     private const val SLOT_AMMO_FIRST = 3
+
+    /** 第四格（特殊装备里的针剂/信号弹）在快捷栏里的位置：前三格是长短枪与重武器。 */
+    private const val SLOT_SPECIAL_ITEM = 3
     private const val AMMO_STACKS = 3
 
     data class Sanitized(val loadout: Loadout, val droppedGuns: List<String>, val droppedAttachments: Int)
@@ -142,7 +145,23 @@ object LoadoutService {
 
     /** Slot 4 is state, not an item: remember it and reset its runtime charge when the loadout changes. */
     private fun applySpecial(player: ServerPlayer, special: String) {
-        com.hhfps.common.equipment.SpecialEquipmentService.resetForNewLoadout(player)
+        val svc = com.hhfps.common.equipment.SpecialEquipmentService
+        // the two usable pieces are real items in the fourth slot; everything else is state only
+        val previous = player.inventory.getItem(SLOT_SPECIAL_ITEM)
+        if (previous.item === com.hhfps.registry.HhfpsItems.FLARE.get() ||
+            previous.item === com.hhfps.registry.HhfpsItems.RAGE_SERUM.get()
+        ) {
+            player.inventory.setItem(SLOT_SPECIAL_ITEM, net.minecraft.world.item.ItemStack.EMPTY)
+        }
+        when (special) {
+            "hhfps:flare" -> player.inventory.setItem(
+                SLOT_SPECIAL_ITEM, net.minecraft.world.item.ItemStack(com.hhfps.registry.HhfpsItems.FLARE.get(), 2),
+            )
+            "hhfps:rage_serum" -> player.inventory.setItem(
+                SLOT_SPECIAL_ITEM, net.minecraft.world.item.ItemStack(com.hhfps.registry.HhfpsItems.RAGE_SERUM.get()),
+            )
+        }
+        svc.resetForNewLoadout(player)
         if (special.isNotBlank()) {
             player.persistentData.putString("hhfps_special_equip", special)
         } else {
@@ -255,6 +274,7 @@ object LoadoutService {
                     HhfpsMod.LOGGER.info("loadout rejected as empty: {}", player.gameProfile.name)
                     return
                 }
+                val previousCode = runCatching { LoadoutCodec.encode(LoadoutStore.get(player)) }.getOrDefault("")
                 LoadoutStore.set(player, s.loadout)
                 val msg = buildString {
                     if (!TaczBridge.available) {
@@ -269,6 +289,13 @@ object LoadoutService {
                     }
                 }
                 HhfpsMod.LOGGER.info("loadout accepted for {} ({})", player.gameProfile.name, msg)
+
+                // A duplicate push (the client echoing what it just received) must not re-hand the
+                // kit: clearing the inventory reset the special equipment state every few seconds.
+                if (previousCode == LoadoutCodec.encode(s.loadout)) {
+                    sync(player, ok = true, message = msg)
+                    return
+                }
                 if (live != null && live.state == com.hhfps.common.match.MatchState.LIVE) {
                     // the match had already handed out the starter kit: replace it on the spot
                     giveLoadout(player)
