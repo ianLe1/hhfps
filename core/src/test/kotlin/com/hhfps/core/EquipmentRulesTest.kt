@@ -145,14 +145,6 @@ class EquipmentRulesTest {
     }
 
     @Test
-    fun dodgeBaseDistanceComesFromConfig() {
-        // movement.dodge_blocks in hhfps-client.toml: the exoskeleton still doubles it
-        assertEquals(3.0, EquipmentRules.dodgeDistanceBlocks(1.0, 3.0), 1.0e-4)
-        assertEquals(6.0, EquipmentRules.dodgeDistanceBlocks(2.0, 3.0), 1.0e-4)
-        assertEquals(1.5, EquipmentRules.dodgeDistanceBlocks(1.0, 1.5), 1.0e-4)
-    }
-
-    @Test
     fun dodgeIsTwoBlocksAndFourWithExoskeleton() {
         // 默认：2 格 / 12 tick
         assertEquals(2.0, EquipmentRules.dodgeDistanceBlocks(1.0), 1e-9)
