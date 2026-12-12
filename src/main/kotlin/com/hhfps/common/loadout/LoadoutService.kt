@@ -72,6 +72,26 @@ object LoadoutService {
     }
 
     /** Fill the hotbar from the stored loadout. Called on match start (inventory has just been cleared). */
+    /**
+     * Starter kit handed to a player who has no saved loadout yet, so the first match is not spent
+     * empty-handed. Validated against the installed TaCZ pack - a pack without these guns leaves the
+     * player with nothing rather than handing out an invalid stack.
+     */
+    private val DEFAULT_LOADOUT = Loadout(
+        primary = GunSpec("tacz:hk416d"),
+        secondary = GunSpec("tacz:glock_17"),
+    )
+
+    fun ensureDefaultLoadout(player: ServerPlayer): Loadout {
+        val stored = LoadoutStore.get(player)
+        if (!stored.isEmpty) return stored
+        val usable = sanitize(DEFAULT_LOADOUT).loadout
+        if (usable.isEmpty) return stored
+        LoadoutStore.set(player, usable)
+        HhfpsMod.LOGGER.info("no saved loadout for {}, applying the starter kit", player.gameProfile.name)
+        return usable
+    }
+
     private fun virtualAmmoEnabled(): Boolean =
         runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmo.get() }.getOrDefault(true)
 
@@ -79,7 +99,8 @@ object LoadoutService {
         runCatching { com.hhfps.config.HhfpsConfig.loadoutVirtualAmmoAmount.get() }.getOrDefault(999)
 
     fun giveLoadout(player: ServerPlayer, loadout: Loadout = LoadoutStore.get(player)): Int {
-        val clean = sanitize(loadout).loadout
+        val source = if (loadout.isEmpty) ensureDefaultLoadout(player) else loadout
+        val clean = sanitize(source).loadout
         var given = 0
         val inv = player.inventory
         val virtual = virtualAmmoEnabled() && TaczBridge.available
@@ -229,6 +250,7 @@ object LoadoutService {
     }
 
     fun onLogin(player: ServerPlayer) {
+        ensureDefaultLoadout(player)
         sync(player, ok = true, message = if (TaczBridge.available) "配装已同步" else "未检测到 TACZ")
         sendCatalog(player)
     }
