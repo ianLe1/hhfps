@@ -18,6 +18,18 @@ class EquipmentRulesTest {
     }
 
     @Test
+    fun exoBatteryCeilingFollowsStamina() {
+        // "电量 = 5x 体力上限": ParCool default 200 stamina -> 1000 battery
+        assertEquals(500, EquipmentRules.exoBatteryCap(100.0))
+        assertEquals(1000, EquipmentRules.exoBatteryCap(200.0))
+        // no stamina information (ParCool missing) keeps the built-in ceiling
+        assertEquals(EquipmentRules.EXO_BATTERY_CAP, EquipmentRules.exoBatteryCap(0.0))
+        // the per-second delta scales with the cap instead of the constant
+        assertEquals(1000, EquipmentRules.batteryAfterTick(999, usingBuff = false, cap = 1000))
+        assertTrue(EquipmentRules.batteryAfterTick(500, usingBuff = true, cap = 1000) < 500)
+    }
+
+    @Test
     fun exoskeletonBatteryCycle() {
         val cap = EquipmentRules.EXO_BATTERY_CAP
         assertEquals(500, cap)

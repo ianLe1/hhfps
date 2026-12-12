@@ -9,6 +9,7 @@ object EquipmentRules {
     const val EXO_SPEED_MULTIPLIER = 2.0
     const val EXO_STAMINA_MAX_ML = 100
     const val EXO_BATTERY_CAP = EXO_STAMINA_MAX_ML * 5      // 500
+    const val EXO_BATTERY_MULTIPLIER = 5
     const val EXO_REGEN_PERCENT_PER_SECOND = 1.0            // of the cap
     const val EXO_DRAIN_PERCENT_PER_SECOND = 2.0            // while the bonus is being used
 
@@ -83,10 +84,20 @@ object EquipmentRules {
     fun exoskeletonActive(equipped: String?, battery: Int): Boolean =
         equipped == "hhfps:exoskeleton" && battery > 0
 
-    fun batteryAfterTick(battery: Int, usingBuff: Boolean): Int {
+    fun batteryAfterTick(battery: Int, usingBuff: Boolean, cap: Int = EXO_BATTERY_CAP): Int {
+        val safeCap = cap.coerceAtLeast(1)
         val deltaPercent = if (usingBuff) EXO_DRAIN_PERCENT_PER_SECOND else EXO_REGEN_PERCENT_PER_SECOND
-        val delta = (EXO_BATTERY_CAP * deltaPercent / 100.0).toInt().coerceAtLeast(1)
-        return (if (usingBuff) battery - delta else battery + delta).coerceIn(0, EXO_BATTERY_CAP)
+        val delta = (safeCap * deltaPercent / 100.0).toInt().coerceAtLeast(1)
+        return (if (usingBuff) battery - delta else battery + delta).coerceIn(0, safeCap)
+    }
+
+    /**
+     * Exoskeleton battery ceiling: the spec ties it to the wearer's stamina ceiling
+     * ("电量 = 5×体力上限"), so a ParCool stamina buff raises the battery too.
+     */
+    fun exoBatteryCap(staminaMax: Double): Int {
+        if (staminaMax <= 0.0) return EXO_BATTERY_CAP
+        return (staminaMax * EXO_BATTERY_MULTIPLIER).toInt().coerceAtLeast(1)
     }
 
     fun soundMemorySeconds(equipped: String?): Int =

@@ -281,6 +281,15 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
 - 修法：推送成功后立刻 `PendingLoadout.clear()`；登录时先消费文件再决定是否推送（比较后不一致才推）。
 - 第二处：`mouseClicked` 里槽位卡片是整块命中区，把里面的「改枪」按钮吞掉了 → 按钮矩形必须先判。
 - 槽位语义（用户口径）：主武器=长枪、副武器=手枪/近战、战术装备=重武器/投掷物、特殊装备=11 件池。
+- 外骨骼电量上限现在读 ParCool 的 `parcool:max_stamina` 属性（"电量 = 5×体力上限"），
+  ParCool 未安装时回落到内置 500；狂暴针剂通过 `parcool:stamina_recovery` 的临时修饰符
+  实现 "+50% 体力恢复"。两个数值都走 `common/parkour/ParkourBridge`（只按注册名 + 反射取，
+  不做编译期依赖），缺 ParCool 时全部静默降级。
+- 靶场跑酷排障：ParCool 的动作门槛是 `Action.isReadyToStart()` = `isPossible()`
+  （非旁观、体力未耗尽、不在流体、非滑翔、落地条件）→ `ParCoolActionEvent.TryToStart` →
+  `canStart()`。配置侧 25 个动作已全部 `available=true, need_learning=false`、技能树关闭，
+  所以"靶场跑酷被禁用"只可能出在体力耗尽或客户端状态；`range: parkour probe` 现在会打印
+  `staminaMax/stamina/exhausted`，进靶场复现一次即可定位。
 - 狂暴针剂的换弹加速是"改起表时间"而不是改枪械数据：`GunReloadSpeedMixin` 扣掉
   `reloadTimestamp`，所以客户端换弹动画会比服务端计时略快（视觉提前完成），这是刻意的取舍——
   不碰枪械 JSON 就不会污染改枪码与配装快照。

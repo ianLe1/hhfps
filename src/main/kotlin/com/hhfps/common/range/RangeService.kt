@@ -69,7 +69,7 @@ object RangeService {
             Component.literal("已进入本地靶场：按 1/2/3 切换配装，弹药自动补充，/hhfps range leave 返回大厅"),
         )
         notifier(player, true)
-        logParkour(player, "enter")
+        logParkour(player)
         HhfpsMod.LOGGER.info("range: {} entered", player.gameProfile.name)
     }
 
@@ -119,7 +119,7 @@ object RangeService {
         LoadoutService.syncFromInventory(player)
         com.hhfps.common.equipment.SpecialEquipmentService.tick(player, player.tickCount)
         if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
-        if (player.tickCount % 200 == 0) logParkour(player, "tick")
+        if (player.tickCount % 200 == 0) logParkour(player)
         // fell off the deck: put them back on the firing line
         if (player.y < RangeArena.CY - 8) {
             val sp = RangeArena.spawnPos(originByPlayer[player.uuid] ?: RangeArena.CX)
@@ -154,20 +154,18 @@ object RangeService {
      * ParCool is not a compile dependency (it is optional), so everything is looked up reflectively;
      * a missing mod simply logs `unavailable`.
      */
-    private fun logParkour(player: ServerPlayer, stage: String) {
-        val stamina = runCatching {
-            val api = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
-            val read = api.getMethod("get", net.minecraft.world.entity.player.Player::class.java)
-                .invoke(null, player)
-            val max = api.getMethod("max").invoke(read) as Double
-            val value = api.getMethod("value").invoke(read) as Double
-            val exhausted = api.getMethod("isExhausted").invoke(read) as Boolean
-            "%.1f/%.1f exhausted=%s".format(value, max, exhausted)
-        }.getOrElse { "unavailable(${it.javaClass.simpleName})" }
+    private fun logParkour(player: ServerPlayer) {
+        val stamina = com.hhfps.common.parkour.ParkourBridge.staminaState(player)
+        val max = com.hhfps.common.parkour.ParkourBridge.staminaMax(player)
         HhfpsMod.LOGGER.info(
-            "parkour probe[{}]: gameMode={} mayfly={} flying={} onGround={} stamina={}",
-            stage, player.gameMode.gameModeForPlayer, player.abilities.mayfly, player.abilities.flying,
-            player.onGround(), stamina,
+            "parkour probe[{}]: gameMode={} mayfly={} flying={} staminaMax={} stamina={} exhausted={}",
+            if (isInRange(player)) "tick" else "enter",
+            player.gameMode.gameModeForPlayer,
+            player.abilities.mayfly,
+            player.abilities.flying,
+            max?.let { String.format("%.1f", it) } ?: "n/a",
+            stamina?.first?.let { String.format("%.1f", it) } ?: "n/a",
+            stamina?.second?.toString() ?: "n/a",
         )
     }
 

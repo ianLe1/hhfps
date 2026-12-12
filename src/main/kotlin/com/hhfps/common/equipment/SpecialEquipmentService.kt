@@ -83,15 +83,22 @@ object SpecialEquipmentService {
         }
         if (item != "hhfps:exoskeleton") clearSpeedModifier(player)
         if (item != "hhfps:silent_boots") player.isSilent = false
+        // 狂暴针剂 also boosts ParCool stamina recovery; nothing to do when ParCool is absent
+        com.hhfps.common.parkour.ParkourBridge.setRecoveryBoost(player, item == "hhfps:rage_serum")
     }
 
     /** 1. 战术外骨骼: +100% speed while the battery has charge; 1%/s regen, 2%/s drain in use. */
     private fun exoskeletonTick(player: ServerPlayer, moving: Boolean) {
         val data = player.persistentData
+        // "电量 = 5x 体力上限": with ParCool installed the ceiling follows its stamina attribute
+        val cap = com.hhfps.common.parkour.ParkourBridge.staminaMax(player)
+            ?.let { EquipmentRules.exoBatteryCap(it) }
+            ?: EquipmentRules.EXO_BATTERY_CAP
         var battery = data.getInt(BATTERY_KEY)
-        if (battery == 0 && !data.contains(BATTERY_KEY)) battery = EquipmentRules.EXO_BATTERY_CAP / 2
+        if (battery == 0 && !data.contains(BATTERY_KEY)) battery = cap / 2
+        if (battery > cap) battery = cap
         val usingBuff = moving && battery > 0
-        battery = EquipmentRules.batteryAfterTick(battery, usingBuff)
+        battery = EquipmentRules.batteryAfterTick(battery, usingBuff, cap)
         data.putInt(BATTERY_KEY, battery)
         if (EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)) {
             applySpeedModifier(player, EquipmentRules.EXO_SPEED_MULTIPLIER)
