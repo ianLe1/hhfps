@@ -49,14 +49,15 @@ object WeaponBarLayer {
         // 外骨骼电量：条 + 百分比，挂在武器栏正下方（没装备时不占位）
         val battery = ClientState.specialBattery
         if (battery >= 0) {
+            // 画在武器栏**上方**：y0 + totalH 已经是屏幕底部，放下面会被裁掉
             val bx = x - 5
-            val by = y0 + totalH + 7
+            val by = y0 - 22
             val bw = rowW + 10
             val ratio = (battery.toFloat() / ClientState.specialBatteryCap).coerceIn(0f, 1f)
-            g.fill(bx, by, bx + bw, by + 11, 0x66101419)
-            g.fill(bx, by, bx + (bw * ratio).toInt(), by + 11,
+            g.fill(bx, by, bx + bw, by + 13, 0x88101419.toInt())
+            g.fill(bx, by, bx + (bw * ratio).toInt(), by + 13,
                 if (ClientState.specialBatteryActive) 0xFFFF7A1A.toInt() else 0xFF5A6470.toInt())
-            g.drawString(mc.font, String.format("外骨骼 %d%%", (ratio * 100).toInt()), bx + 4, by + 2, 0xFFE8EAED.toInt(), false)
+            g.drawString(mc.font, String.format("外骨骼 %d%%", (ratio * 100).toInt()), bx + 4, by + 3, 0xFFE8EAED.toInt(), false)
         }
 
         for (i in 0 until 4) {

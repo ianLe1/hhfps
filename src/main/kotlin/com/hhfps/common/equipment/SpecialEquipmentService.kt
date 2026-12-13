@@ -89,6 +89,13 @@ object SpecialEquipmentService {
             lastJetAt[player.uuid] = false
             return
         }
+        if (player.tickCount % 10 == 0) {
+            HhfpsMod.LOGGER.info(
+                "jet pack probe: {} air shift={} used={} deltaY={}",
+                player.gameProfile.name, player.isShiftKeyDown, lastJetAt[player.uuid] == true,
+                player.getDeltaMovement().y,
+            )
+        }
         if (lastJetAt[player.uuid] == true) return
         if (!player.isShiftKeyDown) return
         val dir = player.getDeltaMovement()
@@ -112,12 +119,17 @@ object SpecialEquipmentService {
         when (item) {
             "hhfps:exoskeleton" -> exoskeletonTick(player, moving)
             "hhfps:rage_serum" -> if (isRaging(player)) rageTick(player) else clearSpeedModifier(player)
-            "hhfps:silent_boots" -> silentBootsTick(player)
+            "hhfps:silent_boots" -> {
+                silentBootsTick(player)
+                // 实体标志位会同步给所有客户端，客户端据此丢弃贴近该玩家的脚步声（Presence Footsteps 也在内）
+                if (!player.isSilent) player.isSilent = true
+            }
             "hhfps:jet_pack" -> clearSpeedModifier(player)
             "hhfps:supply_pack" -> supplyTick(player)
             "hhfps:flare" -> clearSpeedModifier(player)
             else -> clearSpeedModifier(player)
         }
+        if (item != "hhfps:silent_boots" && player.isSilent) player.isSilent = false
         if (item != "hhfps:exoskeleton" && reportedBattery.remove(player.uuid)) {
             runCatching {
                 net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
@@ -214,6 +226,13 @@ object SpecialEquipmentService {
         if (player.onGround()) {
             lastJetAt[player.uuid] = false
             return
+        }
+        if (player.tickCount % 10 == 0) {
+            HhfpsMod.LOGGER.info(
+                "jet pack probe: {} air shift={} used={} deltaY={}",
+                player.gameProfile.name, player.isShiftKeyDown, lastJetAt[player.uuid] == true,
+                player.getDeltaMovement().y,
+            )
         }
         if (lastJetAt[player.uuid] == true) return
         if (!player.isShiftKeyDown) return      // shares the key with the air-flip

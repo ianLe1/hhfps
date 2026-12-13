@@ -416,6 +416,10 @@ object HhfpsClient {
             onClientTick()
         }
         // Any disconnect drops in-match HUD state (it is only valid while connected to the match).
+        // 静步鞋：Presence Footsteps 自己合成脚步声（不经过 Entity#playStepSound），只能在播放阶段拦
+        NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.sound.PlaySoundEvent> { event ->
+            com.hhfps.client.audio.SilentFootsteps.onPlaySound(event)
+        }
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut> {
             com.hhfps.client.ClientState.clearMatchState()
             com.hhfps.client.ClientState.inMatch = false
