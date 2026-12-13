@@ -577,6 +577,19 @@ object HhfpsClient {
         }.getOrDefault(false)
         if (down && !dodgeKeyWasDown) {
             dodgeProbeTicks = 20
+            runCatching {
+                val attr = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
+                val mods = attr?.modifiers?.joinToString(", ") {
+                    "${it.id} ${String.format("%.4f", it.amount)} ${it.operation}"
+                } ?: "none"
+                com.hhfps.HhfpsMod.LOGGER.info(
+                    "dodge probe: move speed base={} total={} modifiers=[{}] held={}",
+                    String.format("%.4f", attr?.baseValue ?: 0.0),
+                    String.format("%.4f", player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)),
+                    mods,
+                    player.mainHandItem.item.toString(),
+                )
+            }
             com.hhfps.HhfpsMod.LOGGER.info(
                 "dodge probe: dodge key pressed, pos=({},{},{}) delta=({},{},{}) onGround={}",
                 String.format("%.3f", player.x), String.format("%.3f", player.y), String.format("%.3f", player.z),
