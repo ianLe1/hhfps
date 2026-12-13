@@ -401,3 +401,21 @@ dodge probe[20]: pos=(...) delta=(...) horizSpeed=... onGround=... sprinting=...
   异常或移速属性被截断）。
 - 第 1 tick 有大速度、第 2 tick 归零 → 别的 mod 在同一 tick 覆写了 `travel`（模块间冲突）。
 
+
+## 翻滚（ParCool dodge）距离为什么是「两格多一点」
+
+实测 + 反编译结论（2026-12-13）：
+
+- ParCool 起手时把速度钉成 `水平朝向 × EntityUtil.getHorizontalMaximumSpeed(player)`，并用
+  `BehaviorEnforcer` 的 marker 在整个动作期间强制这个 `deltaMovement`，所以整段翻滚每 tick 位移恒定。
+- 公式：`accel = getSpeed() × 0.216 / friction³`，`maxSpeed = accel / (1 − 0.91 × friction)`；
+  地面 `friction = 0.6` 时化简为 `maxSpeed ≈ 2.2 × getSpeed()`，再乘地面摩擦 0.546 才是每 tick 实际位移。
+- 12 tick 的默认动作时长 ⇒ `2.2 × 移速属性 × 0.546 × 12 ≈ 2.25 格`（移速 0.1）。**这不是 bug**。
+- ParCool 没有距离配置项（`parcool-server.toml` 的 `[action.parcool.dodge]` 只有 available/cost/learn_cost，
+  `parcool-client.toml` 只有 `input = PRESS_KEY`），想调距离只能改 `MOVEMENT_SPEED` 属性。
+- 我们的速度增益（外骨骼 +100%、狂暴针剂 +150%）正是加在 `Attributes.MOVEMENT_SPEED` 上
+  （`src/main/kotlin/com/hhfps/common/equipment/SpecialEquipmentService.kt`），因此**翻滚距离会随之翻倍**：
+  穿外骨骼 ≈ 4.5 格。
+- TaCZ 的 `WeightSpeedMultiplier`（`config/tacz-server.toml`，默认 `0.015`＝每公斤扣 1.5%）会压低这个属性，
+  持重枪时翻滚随之变短；该文件在 `run/` 下、被 `.gitignore` 的第 3 行忽略，改动只存在于本机。
+- 站定按翻滚键不会有任何动作：`Dodge.canStart()` 读 `LogicalMovement` 四方向，方向量全 0 直接 `return false`。
