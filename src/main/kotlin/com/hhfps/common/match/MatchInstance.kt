@@ -122,7 +122,7 @@ class MatchInstance(
                             server.playerList.getPlayer(uuid)?.let {
                                 com.hhfps.common.loadout.LoadoutService.topUpVirtualAmmo(it)
                                 com.hhfps.common.loadout.LoadoutService.syncFromInventory(it)
-                                com.hhfps.common.equipment.SpecialEquipmentService.tick(it, elapsedTicks)
+                                // 装备 upkeep 由 HhfpsMod 的全局 1 秒钩子统一驱动，这里不再重复调用
                                 lockHunger(it)
                             }
                         }

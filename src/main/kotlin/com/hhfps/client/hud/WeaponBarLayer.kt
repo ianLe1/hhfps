@@ -46,6 +46,19 @@ object WeaponBarLayer {
 
         g.fill(x - 5, y0 - 5, x + rowW + 5, y0 + totalH + 5, 0x55070A0E)
 
+        // 外骨骼电量：条 + 百分比，挂在武器栏正下方（没装备时不占位）
+        val battery = ClientState.specialBattery
+        if (battery >= 0) {
+            val bx = x - 5
+            val by = y0 + totalH + 7
+            val bw = rowW + 10
+            val ratio = (battery.toFloat() / ClientState.specialBatteryCap).coerceIn(0f, 1f)
+            g.fill(bx, by, bx + bw, by + 11, 0x66101419)
+            g.fill(bx, by, bx + (bw * ratio).toInt(), by + 11,
+                if (ClientState.specialBatteryActive) 0xFFFF7A1A.toInt() else 0xFF5A6470.toInt())
+            g.drawString(mc.font, String.format("外骨骼 %d%%", (ratio * 100).toInt()), bx + 4, by + 2, 0xFFE8EAED.toInt(), false)
+        }
+
         for (i in 0 until 4) {
             val y = y0 + i * (rowH + gap)
             val stack = player.inventory.getItem(i)

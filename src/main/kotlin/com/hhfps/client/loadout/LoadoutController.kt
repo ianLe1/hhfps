@@ -36,6 +36,8 @@ object LoadoutController {
 
     /** Called every client tick to flush debounced changes. */
     fun tick() {
+        // 静步鞋的「行动无声」在客户端也要拦（自己听不听得到），服务端读不到这份配装
+        com.hhfps.common.equipment.SilentFlag.refresh(current)
         val code = ClientState.loadoutCode
         if (code != lastSyncedServerCode) {
             lastSyncedServerCode = code

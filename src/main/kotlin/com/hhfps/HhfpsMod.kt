@@ -97,6 +97,11 @@ class HhfpsMod(modEventBus: IEventBus, modContainer: ModContainer) {
         NeoForge.EVENT_BUS.addListener<net.neoforged.neoforge.event.tick.PlayerTickEvent.Post> { event ->
             val player = event.entity as? net.minecraft.server.level.ServerPlayer ?: return@addListener
             com.hhfps.common.equipment.SpecialEquipmentService.tickFast(player)
+            // 一秒一次的装备 upkeep（电量、补给包、狂暴计时）：以前只有靶场/对局里才跑，
+            // 大厅里什么都不发生，所以外骨骼的电力系统看起来像没实装。
+            if (player.tickCount % 20 == 0) {
+                com.hhfps.common.equipment.SpecialEquipmentService.tick(player, player.tickCount)
+            }
         }
         NeoForge.EVENT_BUS.addListener<PlayerEvent.PlayerRespawnEvent> { MatchEvents.onRespawn(it) }
         // 信号弹: empty-hand right click throws it (keeps gun ADS untouched)

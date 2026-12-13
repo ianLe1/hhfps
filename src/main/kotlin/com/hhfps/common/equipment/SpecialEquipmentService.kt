@@ -79,8 +79,8 @@ object SpecialEquipmentService {
     fun tickFast(player: ServerPlayer) {
         when (equipped(player)) {
             "hhfps:jet_pack" -> jetPackFast(player)
-            // 静步鞋: nothing to do per tick beyond staying silent
-            "hhfps:silent_boots" -> player.isSilent = true
+            // 静步鞋的声音在 SilentStepsMixin 里拦（Entity#isSilent 对脚步声无效）
+            "hhfps:silent_boots" -> Unit
         }
     }
 
@@ -118,14 +118,23 @@ object SpecialEquipmentService {
             "hhfps:flare" -> clearSpeedModifier(player)
             else -> clearSpeedModifier(player)
         }
+        if (item != "hhfps:exoskeleton" && reportedBattery.remove(player.uuid)) {
+            runCatching {
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                    player, com.hhfps.net.HhfpsPackets.SpecialStatePayload(-1, 1, false),
+                )
+            }
+        }
         // 外骨骼与狂暴针剂自己管理移速加成；别的装备每次 tick 都要把加成清掉
         if (item != "hhfps:exoskeleton" && !isRaging(player)) clearSpeedModifier(player)
-        if (item != "hhfps:silent_boots") player.isSilent = false
         // 狂暴针剂 also boosts ParCool stamina recovery; nothing to do when ParCool is absent
         com.hhfps.common.parkour.ParkourBridge.setRecoveryBoost(player, item == "hhfps:rage_serum")
         // 外骨骼: slide further (ParCool exposes deceleration, halving it roughly doubles the slide)
         com.hhfps.common.parkour.ParkourBridge.setSlideDistanceBoost(player, item == "hhfps:exoskeleton")
     }
+
+    /** 外骨骼电量已经推到客户端的玩家；换成别的装备时要把 HUD 那条清掉。 */
+    private val reportedBattery = HashSet<java.util.UUID>()
 
     /** 1. 战术外骨骼: +100% speed while the battery has charge; 1%/s regen, 2%/s drain in use. */
     private fun exoskeletonTick(player: ServerPlayer, moving: Boolean) {
@@ -135,17 +144,32 @@ object SpecialEquipmentService {
             ?.let { EquipmentRules.exoBatteryCap(it) }
             ?: EquipmentRules.EXO_BATTERY_CAP
         var battery = data.getInt(BATTERY_KEY)
-        if (battery == 0 && !data.contains(BATTERY_KEY)) battery = cap / 2
+        // 首次装备给满电：之前默认半电，玩家看不到任何数值，只觉得"没有电力系统"
+        if (!data.contains(BATTERY_KEY)) {
+            battery = cap
+            HhfpsMod.LOGGER.info("exoskeleton: {} battery initialised to {}/{}", player.gameProfile.name, battery, cap)
+        }
         if (battery > cap) battery = cap
         val usingBuff = moving && battery > 0
+        val wasActive = EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)
         battery = EquipmentRules.batteryAfterTick(battery, usingBuff, cap)
         data.putInt(BATTERY_KEY, battery)
-        if (EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)) {
+        val active = EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)
+        if (active) {
             applySpeedModifier(player, EquipmentRules.EXO_SPEED_MULTIPLIER)
         } else {
             clearSpeedModifier(player)
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal("外骨骼电量耗尽，增益已禁用"))
+            // 只在从"有电"掉到"没电"的那一秒提示，别每秒刷屏
+            if (wasActive) {
+                player.sendSystemMessage(net.minecraft.network.chat.Component.literal("外骨骼电量耗尽，增益已禁用"))
+            }
         }
+        runCatching {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                player, com.hhfps.net.HhfpsPackets.SpecialStatePayload(battery, cap, active),
+            )
+        }
+        reportedBattery += player.uuid
     }
 
     /** 4. 狂暴针剂: +150% speed, 1 HP per second; the TaCZ-side bonuses are logged as pending. */
@@ -177,7 +201,6 @@ object SpecialEquipmentService {
 
     /** 5. 静步鞋: no sound at all, and no bunny-hopping while crouch-walking. */
     private fun silentBootsTick(player: ServerPlayer) {
-        player.isSilent = true
         if (player.isShiftKeyDown && !player.onGround() && player.getDeltaMovement().y > 0.0) {
             val v = player.getDeltaMovement()
             player.setDeltaMovement(v.x, 0.0, v.z)
@@ -433,7 +456,6 @@ object SpecialEquipmentService {
             HhfpsMod.LOGGER.info("blast canister: {} froze nearby enemies", player.gameProfile.name)
         }
         clearSpeedModifier(player)
-        player.isSilent = false
         lastDamageAt.remove(player.uuid)
         rageLastHit.remove(player.uuid)
     }
@@ -486,6 +508,5 @@ object SpecialEquipmentService {
         player.persistentData.remove(BATTERY_KEY)
         player.persistentData.remove(DEFLECT_KEY)
         clearSpeedModifier(player)
-        player.isSilent = false
     }
 }

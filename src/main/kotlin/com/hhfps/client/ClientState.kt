@@ -23,6 +23,17 @@ object ClientState {
     /** Authoritative: the server says the player stands in the practice range (same dimension as the lobby). */
     var inRange: Boolean = false
 
+    /** 特殊装备状态（外骨骼电量）：-1 表示当前没有这类状态要显示。 */
+    var specialBattery: Int = -1
+    var specialBatteryCap: Int = 1
+    var specialBatteryActive: Boolean = false
+
+    fun onSpecialState(battery: Int, cap: Int, active: Boolean) {
+        specialBattery = battery
+        specialBatteryCap = cap.coerceAtLeast(1)
+        specialBatteryActive = active
+    }
+
     /** Applied from the S2C range_state packet: the menu overlay belongs on screen only outside the range. */
     fun onRangeState(inRange: Boolean) {
         this.inRange = inRange

@@ -117,7 +117,6 @@ object RangeService {
         }
         refill(player)
         LoadoutService.syncFromInventory(player)
-        com.hhfps.common.equipment.SpecialEquipmentService.tick(player, player.tickCount)
         if (player.health < player.maxHealth) player.setHealth(player.maxHealth)
         if (player.tickCount % 200 == 0) logParkour(player)
         // fell off the deck: put them back on the firing line

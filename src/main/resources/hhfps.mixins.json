@@ -4,6 +4,7 @@
     "package": "com.hhfps.mixin",
     "compatibilityLevel": "JAVA_21",
     "mixins": [
+        "common.SilentStepsMixin",
         "common.tacz.GunReloadSpeedMixin"
     ],
     "client": [

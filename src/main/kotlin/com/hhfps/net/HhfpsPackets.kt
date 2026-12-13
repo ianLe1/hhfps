@@ -26,6 +26,18 @@ object HhfpsPackets {
         val registrar = event.registrar(CHANNEL_VERSION)
 
         registrar.playToClient(
+            SpecialStatePayload.TYPE,
+            SpecialStatePayload.STREAM_CODEC,
+            object : IPayloadHandler<SpecialStatePayload> {
+                override fun handle(payload: SpecialStatePayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    context.enqueueWork {
+                        com.hhfps.client.ClientState.onSpecialState(payload.battery, payload.cap, payload.active)
+                    }
+                }
+            },
+        )
+
+        registrar.playToClient(
             RangeStatePayload.TYPE,
             RangeStatePayload.STREAM_CODEC,
             object : IPayloadHandler<RangeStatePayload> {
@@ -262,6 +274,29 @@ object HhfpsPackets {
      * position (both are the same dimension a few hundred blocks apart). The server knows, and the
      * client uses this to decide whether the menu overlay belongs on screen.
      */
+    /**
+     * S2C: 特殊装备的实时状态（目前是外骨骼电量）。
+     *
+     * 电量原本只存在服务端的 `persistentData` 里，客户端拿不到，所以界面上完全看不出"电力系统"，
+     * 而大厅里又没有任何一秒级的 upkeep 在跑（只在靶场/对局里才有），因此表现为"电力系统没实装"。
+     */
+    class SpecialStatePayload(val battery: Int, val cap: Int, val active: Boolean) : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<SpecialStatePayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<SpecialStatePayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("special_state"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SpecialStatePayload> =
+                StreamCodec.composite(
+                    ByteBufCodecs.VAR_INT, SpecialStatePayload::battery,
+                    ByteBufCodecs.VAR_INT, SpecialStatePayload::cap,
+                    ByteBufCodecs.BOOL, SpecialStatePayload::active,
+                    ::SpecialStatePayload,
+                )
+        }
+    }
+
     class RangeStatePayload(val inRange: Boolean) : CustomPacketPayload {
         override fun type(): CustomPacketPayload.Type<RangeStatePayload> = TYPE
 
