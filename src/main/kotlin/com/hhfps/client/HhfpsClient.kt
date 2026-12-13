@@ -419,7 +419,7 @@ object HhfpsClient {
             val mc0 = net.minecraft.client.Minecraft.getInstance()
             val connection = mc0.connection
             if (mc0.screen == null && connection != null && com.hhfps.client.input.JetPackKey.consume()) {
-                connection.send(com.hhfps.net.HhfpsPackets.JetBoostPayload())
+                connection.send(com.hhfps.net.HhfpsPackets.JetBoostPayload)
             }
         }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {

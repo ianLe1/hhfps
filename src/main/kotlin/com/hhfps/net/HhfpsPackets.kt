@@ -611,16 +611,19 @@ object HhfpsPackets {
 
     /** C2S: player asks to enter the matchmaking queue for a preferred map. */
     /** C2S: the player pressed the jet pack key. Airborne/equipped/cooldown all validated server-side. */
-    class JetBoostPayload : CustomPacketPayload {
+    object JetBoostPayload : CustomPacketPayload {
         override fun type(): CustomPacketPayload.Type<JetBoostPayload> = TYPE
 
-        companion object {
-            val TYPE: CustomPacketPayload.Type<JetBoostPayload> =
-                CustomPacketPayload.Type(HhfpsConstants.id("jet_boost"))
+        val TYPE: CustomPacketPayload.Type<JetBoostPayload> =
+            CustomPacketPayload.Type(HhfpsConstants.id("jet_boost"))
 
-            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, JetBoostPayload> =
-                StreamCodec.unit(JetBoostPayload())
-        }
+        /**
+         * 标记型包（没有字段）。`StreamCodec.unit` 会拿实例做 equals 比对，
+         * 所以这里必须是单例 object —— 普通 class 的 equals 是引用比较，编码时会直接抛
+         * "Can't encode ... expected ..."。
+         */
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, JetBoostPayload> =
+            StreamCodec.unit(JetBoostPayload)
     }
 
     class QueueJoinPayload(val preferredMap: String) : CustomPacketPayload {
