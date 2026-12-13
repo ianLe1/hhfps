@@ -390,7 +390,10 @@ object HhfpsClient {
     }
 
     fun register(modEventBus: IEventBus) {
-        modEventBus.addListener<RegisterKeyMappingsEvent> { event -> MatchMenuKey.register(event) }
+        modEventBus.addListener<RegisterKeyMappingsEvent> { event ->
+            MatchMenuKey.register(event)
+            com.hhfps.client.input.JetPackKey.register(event)
+        }
         modEventBus.addListener<RegisterGuiLayersEvent> { event ->
             LoadingOverlayLayer.register(event)
             MatchHudLayer.register(event)
@@ -409,6 +412,14 @@ object HhfpsClient {
                 ) {
                     event.isCanceled = true
                 }
+            }
+        }
+        NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {
+            // 喷气背包：X 键只在世界里发意图，装备/空中/已用过的判断全在服务端
+            val mc0 = net.minecraft.client.Minecraft.getInstance()
+            val connection = mc0.connection
+            if (mc0.screen == null && connection != null && com.hhfps.client.input.JetPackKey.consume()) {
+                connection.send(com.hhfps.net.HhfpsPackets.JetBoostPayload())
             }
         }
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {

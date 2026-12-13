@@ -58,6 +58,19 @@ object HhfpsPackets {
         )
 
         registrar.playToServer(
+            JetBoostPayload.TYPE,
+            JetBoostPayload.STREAM_CODEC,
+            object : IPayloadHandler<JetBoostPayload> {
+                override fun handle(payload: JetBoostPayload, context: net.neoforged.neoforge.network.handling.IPayloadContext) {
+                    val player = context.player() as? net.minecraft.server.level.ServerPlayer ?: return
+                    context.enqueueWork {
+                        com.hhfps.common.equipment.SpecialEquipmentService.requestJetBoost(player)
+                    }
+                }
+            },
+        )
+
+        registrar.playToServer(
             QueueJoinPayload.TYPE,
             QueueJoinPayload.STREAM_CODEC,
             object : IPayloadHandler<QueueJoinPayload> {
@@ -597,6 +610,19 @@ object HhfpsPackets {
     }
 
     /** C2S: player asks to enter the matchmaking queue for a preferred map. */
+    /** C2S: the player pressed the jet pack key. Airborne/equipped/cooldown all validated server-side. */
+    class JetBoostPayload : CustomPacketPayload {
+        override fun type(): CustomPacketPayload.Type<JetBoostPayload> = TYPE
+
+        companion object {
+            val TYPE: CustomPacketPayload.Type<JetBoostPayload> =
+                CustomPacketPayload.Type(HhfpsConstants.id("jet_boost"))
+
+            val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, JetBoostPayload> =
+                StreamCodec.unit(JetBoostPayload())
+        }
+    }
+
     class QueueJoinPayload(val preferredMap: String) : CustomPacketPayload {
         override fun type(): CustomPacketPayload.Type<QueueJoinPayload> = TYPE
 

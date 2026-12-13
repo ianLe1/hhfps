@@ -84,20 +84,19 @@ object SpecialEquipmentService {
         }
     }
 
+    /**
+     * 喷气背包：地面重置，空中每次起跳只能喷一次。由客户端专用按键（默认 X）发意图触发，
+     * 不再依赖服务端能否读到蹲键。
+     */
     private fun jetPackFast(player: ServerPlayer) {
-        if (player.onGround()) {
-            lastJetAt[player.uuid] = false
-            return
-        }
-        if (player.tickCount % 10 == 0) {
-            HhfpsMod.LOGGER.info(
-                "jet pack probe: {} air shift={} used={} deltaY={}",
-                player.gameProfile.name, player.isShiftKeyDown, lastJetAt[player.uuid] == true,
-                player.getDeltaMovement().y,
-            )
-        }
+        if (player.onGround()) lastJetAt[player.uuid] = false
+    }
+
+    /** C2S 意图入口：装备、离地、本次起跳是否已用过，全在这里判定。 */
+    fun requestJetBoost(player: ServerPlayer) {
+        if (equipped(player) != "hhfps:jet_pack") return
+        if (player.onGround()) return
         if (lastJetAt[player.uuid] == true) return
-        if (!player.isShiftKeyDown) return
         val dir = player.getDeltaMovement()
         val boost = Vec3(dir.x, 0.0, dir.z)
         val norm = if (boost.lengthSqr() > 1.0e-4) boost.normalize()
@@ -148,6 +147,9 @@ object SpecialEquipmentService {
     /** 外骨骼电量已经推到客户端的玩家；换成别的装备时要把 HUD 那条清掉。 */
     private val reportedBattery = HashSet<java.util.UUID>()
 
+    /** Players we already warned about (ParCool stamina API unavailable) — one line each, not a spam loop. */
+    private val parkourRefundWarned = HashSet<java.util.UUID>()
+
     /** 1. 战术外骨骼: +100% speed while the battery has charge; 1%/s regen, 2%/s drain in use. */
     private fun exoskeletonTick(player: ServerPlayer, moving: Boolean) {
         val data = player.persistentData
@@ -162,6 +164,23 @@ object SpecialEquipmentService {
             HhfpsMod.LOGGER.info("exoskeleton: {} battery initialised to {}/{}", player.gameProfile.name, battery, cap)
         }
         if (battery > cap) battery = cap
+        // 有电时体力由电量支付：ParCool 已经扣掉的体力补回去，同时从电量里扣掉同样的量
+        // （1 点电量 = 1 点体力，电量上限本来就是 5x 体力上限）。电量见底就恢复正常体力消耗。
+        if (battery > 0) {
+            val ceiling = com.hhfps.common.parkour.ParkourBridge.staminaMax(player)
+            val state = com.hhfps.common.parkour.ParkourBridge.staminaState(player)
+            if (ceiling != null && state != null && state.first < ceiling) {
+                val spent = ceiling - state.first
+                battery -= spent.toInt().coerceAtLeast(1)
+                if (!com.hhfps.common.parkour.ParkourBridge.refillStamina(player, ceiling) && parkourRefundWarned.add(player.uuid)) {
+                    HhfpsMod.LOGGER.warn("exoskeleton: {} stamina refund unsupported (ParCool API changed?)", player.gameProfile.name)
+                }
+                HhfpsMod.LOGGER.debug(
+                    "exoskeleton: {} stamina refunded {} -> battery {}",
+                    player.gameProfile.name, spent, battery,
+                )
+            }
+        }
         val usingBuff = moving && battery > 0
         val wasActive = EquipmentRules.exoskeletonActive("hhfps:exoskeleton", battery)
         battery = EquipmentRules.batteryAfterTick(battery, usingBuff, cap)

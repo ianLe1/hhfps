@@ -49,6 +49,27 @@ object ParkourBridge {
     }
 
     /**
+     * Exoskeleton: "电量 = 5x 体力上限" means the battery pays for parkour, not the player's stamina.
+     *
+     * ParCool has no "stamina is free while X" switch, so the honest equivalent is to put the stamina
+     * back after it was spent — the caller then charges the battery for the difference. `setValue` /
+     * `setDirty` live on ParCool's `AbstractLocalStamina`, hence the reflective method lookup.
+     */
+    fun refillStamina(player: Player, target: Double): Boolean = try {
+        val api = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
+        val readable = api.getMethod("get", Player::class.java).invoke(null, player) ?: return false
+        val setter = readable.javaClass.methods.firstOrNull {
+            it.name == "setValue" && it.parameterCount == 1 && it.parameterTypes[0] == Double::class.javaPrimitiveType
+        }
+        val dirty = readable.javaClass.methods.firstOrNull { it.name == "setDirty" && it.parameterCount == 0 }
+        setter?.invoke(readable, target)
+        dirty?.invoke(readable)
+        setter != null
+    } catch (t: Throwable) {
+        false
+    }
+
+    /**
      * Rage serum: +50% stamina recovery, as a transient modifier on ParCool's recovery attribute.
      * Nothing happens when ParCool is missing.
      */
