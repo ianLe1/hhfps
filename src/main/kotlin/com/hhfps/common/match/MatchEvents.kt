@@ -117,6 +117,7 @@ object MatchEvents {
             MatchManager.onLogout(it)
             com.hhfps.common.range.RangeService.onLogout(it)
             com.hhfps.common.loadout.LoadoutService.forgetSession(it)
+            com.hhfps.common.equipment.SpecialEquipmentService.forget(it)
             com.hhfps.common.loadout.LoadoutStore.forget(it.uuid)
             MatchmakerService.onPlayerLeave(it.gameProfile.name)
         }

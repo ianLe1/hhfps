@@ -109,6 +109,10 @@ object MatchManager {
         }
         matches += instance
         pa.instance = instance
+        // 训练/测试补位：默认关闭，HHFPS_BOTS=<每队数量> 时才填
+        BotManager.perTeamFromEnv().let { perTeam ->
+            if (perTeam > 0) BotManager.fill(instance, perTeam)
+        }
         PacketDistributor.sendToPlayer(player, HhfpsPackets.MatchStatePayload(1))
         instance.sendAssigned(player)
         broadcastQueueStatus()
@@ -158,6 +162,15 @@ object MatchManager {
             }
         }
         MatchmakerService.forgetAssignment(player.gameProfile.name)
+    }
+
+    /** Bots are real players to the rest of the match code, so they live in the same roster map. */
+    fun registerBot(bot: ServerPlayer, instance: MatchInstance) {
+        playerMatch[bot.uuid] = instance
+    }
+
+    fun unregisterBot(bot: ServerPlayer) {
+        playerMatch.remove(bot.uuid)
     }
 
     fun instanceOf(player: ServerPlayer): MatchInstance? = playerMatch[player.uuid]
@@ -312,6 +325,7 @@ object MatchManager {
     }
 
     private fun releaseMatch(instance: MatchInstance) {
+        BotManager.clear(instance)
         matches.remove(instance)
         instance.allPlayers.forEach { playerMatch.remove(it) }
         allocator?.release(instance.dimension)

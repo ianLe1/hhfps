@@ -87,6 +87,27 @@ object MatchCommands {
             Commands.literal("debug")
                 .requires { it.hasPermission(2) }
                 .then(
+                    Commands.literal("bots")
+                        .then(
+                            Commands.argument("perTeam", IntegerArgumentType.integer(0, 7))
+                                .executes { ctx ->
+                                    val n = IntegerArgumentType.getInteger(ctx, "perTeam")
+                                    val player = ctx.source.playerOrException
+                                    val instance = com.hhfps.common.match.MatchManager.instanceOf(player)
+                                    if (instance == null) {
+                                        ctx.source.sendSystemMessage(Component.literal("你不在对局里"))
+                                        0
+                                    } else {
+                                        val spawned = com.hhfps.common.match.BotManager.fill(instance, n)
+                                        ctx.source.sendSystemMessage(
+                                            Component.literal("已补位 $spawned 个假人（每队 $n）"),
+                                        )
+                                        spawned
+                                    }
+                                },
+                        ),
+                )
+                .then(
                     Commands.literal("start")
                         .executes { ctx -> debugStart(ctx.source, null, null) }
                         .then(

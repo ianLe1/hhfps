@@ -188,6 +188,9 @@ class MatchInstance(
         state = MatchState.DEAD
     }
 
+    /** Public helper used by the bot filler to refresh the scoreboard after it adds players. */
+    fun requestHud() = sendHud()
+
     fun onKill(killer: ServerPlayer?, victim: ServerPlayer) {
         val victimTeam = teamOf(victim) ?: return
         val killerTeam = killer?.let { teamOf(it) }

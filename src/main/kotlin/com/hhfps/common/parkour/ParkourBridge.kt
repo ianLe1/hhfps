@@ -37,13 +37,68 @@ object ParkourBridge {
     fun staminaMax(player: Player): Double? =
         maxStamina?.let { attr -> runCatching { player.getAttributeValue(attr) }.getOrNull() }
 
+    /**
+     * Reflection handles resolved once: the exoskeleton refunds stamina every tick, so a
+     * `Class.forName` + `getMethod` per call would sit on the server tick path.
+     */
+    private class StaminaApi(
+        val readable: java.lang.reflect.Method,
+        val value: java.lang.reflect.Method,
+        val setValue: java.lang.reflect.Method?,
+        val setDirty: java.lang.reflect.Method?,
+        val exhausted: java.lang.reflect.Method?,
+    )
+
+    /** Built lazily on first use with a real player, cached afterwards. */
+    @Volatile
+    private var api: StaminaApi? = null
+
+    private fun apiFor(player: Player): StaminaApi? {
+        api?.let { return it }
+        synchronized(this) {
+            api?.let { return it }
+            val built = runCatching {
+                val cls = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
+                val readable = cls.getMethod("get", Player::class.java)
+                val handle = readable.invoke(null, player) ?: return@runCatching null
+                val impl = handle.javaClass
+                StaminaApi(
+                    readable = readable,
+                    value = impl.getMethod("value"),
+                    setValue = impl.methods.firstOrNull {
+                        it.name == "setValue" && it.parameterCount == 1 &&
+                            it.parameterTypes[0] == Double::class.javaPrimitiveType
+                    },
+                    setDirty = impl.methods.firstOrNull { it.name == "setDirty" && it.parameterCount == 0 },
+                    exhausted = impl.methods.firstOrNull { it.name == "isExhausted" && it.parameterCount == 0 },
+                )
+            }.getOrNull()
+            api = built
+            return built
+        }
+    }
+
+    private fun handle(player: Player): Any? {
+        val a = apiFor(player) ?: return null
+        return runCatching { a.readable.invoke(null, player) }.getOrNull()
+    }
+
     /** Current stamina and the exhausted flag, read through ParCool's own API by reflection. */
     fun staminaState(player: Player): Pair<Double, Boolean>? = try {
-        val api = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
-        val readable = api.getMethod("get", Player::class.java).invoke(null, player) ?: return null
-        val value = readable.javaClass.getMethod("value").invoke(readable) as Double
-        val exhausted = readable.javaClass.getMethod("isExhausted").invoke(readable) as Boolean
+        val a = apiFor(player) ?: return null
+        val h = handle(player) ?: return null
+        val value = a.value.invoke(h) as Double
+        val exhausted = a.exhausted?.invoke(h) as? Boolean ?: false
         value to exhausted
+    } catch (t: Throwable) {
+        null
+    }
+
+    /** Current stamina only — the hot path used by the exoskeleton refund. */
+    fun staminaValue(player: Player): Double? = try {
+        val a = apiFor(player) ?: return null
+        val h = handle(player) ?: return null
+        a.value.invoke(h) as Double
     } catch (t: Throwable) {
         null
     }
@@ -53,18 +108,15 @@ object ParkourBridge {
      *
      * ParCool has no "stamina is free while X" switch, so the honest equivalent is to put the stamina
      * back after it was spent — the caller then charges the battery for the difference. `setValue` /
-     * `setDirty` live on ParCool's `AbstractLocalStamina`, hence the reflective method lookup.
+     * `setDirty` live on ParCool's `AbstractLocalStamina`, hence the reflective lookup.
      */
     fun refillStamina(player: Player, target: Double): Boolean = try {
-        val api = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
-        val readable = api.getMethod("get", Player::class.java).invoke(null, player) ?: return false
-        val setter = readable.javaClass.methods.firstOrNull {
-            it.name == "setValue" && it.parameterCount == 1 && it.parameterTypes[0] == Double::class.javaPrimitiveType
-        }
-        val dirty = readable.javaClass.methods.firstOrNull { it.name == "setDirty" && it.parameterCount == 0 }
-        setter?.invoke(readable, target)
-        dirty?.invoke(readable)
-        setter != null
+        val a = apiFor(player) ?: return false
+        val setter = a.setValue ?: return false
+        val h = handle(player) ?: return false
+        setter.invoke(h, target)
+        a.setDirty?.invoke(h)
+        true
     } catch (t: Throwable) {
         false
     }
