@@ -65,6 +65,7 @@ object HhfpsClient {
         }
         // live 3D background: keep (or enter) the local lobby world under our menu
         com.hhfps.client.lobby.LobbyWorld.tick(mc)
+        tickParkourProbe(mc)
         // 存档版本不符时 vanilla 会先弹「备份/继续」确认框，把玩家卡在大厅外：自动选「备份并继续」
         autoConfirmWorldBackup(mc)
         // the match-lobby popup must not survive the teleport into the practice range
@@ -543,6 +544,46 @@ object HhfpsClient {
             com.hhfps.HhfpsMod.LOGGER.info("lobby world: auto-confirming the world backup prompt")
             listener.proceed(true, false)
         }.onFailure { com.hhfps.HhfpsMod.LOGGER.warn("lobby world: could not confirm the backup prompt: {}", it.toString()) }
+    }
+
+    // ---- dev probe: what ParCool's dodge actually does to the player's velocity ----------------
+    // Enabled with HHFPS_DODGE_PROBE=1. Watches ParCool's own dodge keybind and dumps the player's
+    // position/velocity for 20 ticks from the moment it is pressed, so a "the roll does not move"
+    // report can be told apart from "the roll never starts" and "the velocity is killed on tick 1".
+    private var dodgeProbeTicks = 0
+    private var dodgeKeyWasDown = false
+
+    private fun tickParkourProbe(mc: Minecraft) {
+        if (System.getenv("HHFPS_DODGE_PROBE") != "1") return
+        val player = mc.player ?: return
+        if (dodgeProbeTicks > 0) {
+            dodgeProbeTicks--
+            val d = player.deltaMovement
+            com.hhfps.HhfpsMod.LOGGER.info(
+                "dodge probe[{}]: pos=({},{},{}) delta=({},{},{}) horizSpeed={} onGround={} sprinting={}",
+                dodgeProbeTicks,
+                String.format("%.3f", player.x), String.format("%.3f", player.y), String.format("%.3f", player.z),
+                String.format("%.4f", d.x), String.format("%.4f", d.y), String.format("%.4f", d.z),
+                String.format("%.4f", kotlin.math.sqrt(d.x * d.x + d.z * d.z)),
+                player.onGround(), player.isSprinting,
+            )
+        }
+        val down = runCatching {
+            val holder = Class.forName("com.alrex.parcool.client.input.ParCoolKeyBinds").getField("DODGE").get(null)
+            (holder.javaClass.getMethod("key").invoke(holder) as net.minecraft.client.KeyMapping).isDown
+        }.getOrDefault(false)
+        if (down && !dodgeKeyWasDown) {
+            dodgeProbeTicks = 20
+            com.hhfps.HhfpsMod.LOGGER.info(
+                "dodge probe: dodge key pressed, pos=({},{},{}) delta=({},{},{}) onGround={}",
+                String.format("%.3f", player.x), String.format("%.3f", player.y), String.format("%.3f", player.z),
+                String.format("%.4f", player.deltaMovement.x),
+                String.format("%.4f", player.deltaMovement.y),
+                String.format("%.4f", player.deltaMovement.z),
+                player.onGround(),
+            )
+        }
+        dodgeKeyWasDown = down
     }
 
 }

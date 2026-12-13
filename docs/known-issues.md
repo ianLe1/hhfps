@@ -379,3 +379,25 @@ P1 代码开发不受影响，但每次提交前应能跑通 `./gradlew build`�
   风险高于收益，暂缓并在此登记。
 - 超感耳机「同步小地图」按 `docs/decisions.md` 2.5.4 由我方 HUD 雷达承担（Xaero 无稳定标记 API），
   不作为缺口。
+
+## ParCool 闪避（dodge）没有位移：取证开关
+
+ParCool 4.0.2 的翻滚位移来自 `EntityUtil.getHorizontalMaximumSpeed`，由 `Dodge.onStartInLocalClient`
+算出的速度向量驱动，客户端每 tick 由 ParCool 自己的 `BehaviorEnforcer` 覆写 `travel`。本 mod 不碰
+`Dodge`，也没有任何 `setDeltaMovement` 会作用在地面翻滚上，所以「翻滚原地不动」只能靠实测定位。
+
+用 `HHFPS_DODGE_PROBE=1` 启动客户端，按下 ParCool 的滚动键（默认 `X`，`options.txt` 里
+`key_key.parcool.dodge`）后，日志会连续 20 tick 打印：
+
+```
+dodge probe: dodge key pressed, pos=(...) delta=(...) onGround=...
+dodge probe[20]: pos=(...) delta=(...) horizSpeed=... onGround=... sprinting=...
+```
+
+判读方式：
+
+- 只有 `dodge key pressed` 而没有后续行 → 按键没被 ParCool 收到（键位冲突/界面吞键）。
+- `delta` 起手就是 0 → ParCool 的速度没写进去（`getHorizontalMaximumSpeed` 为 0，通常是脚下方块摩擦
+  异常或移速属性被截断）。
+- 第 1 tick 有大速度、第 2 tick 归零 → 别的 mod 在同一 tick 覆写了 `travel`（模块间冲突）。
+
