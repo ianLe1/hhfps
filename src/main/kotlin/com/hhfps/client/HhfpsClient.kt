@@ -65,6 +65,8 @@ object HhfpsClient {
         }
         // live 3D background: keep (or enter) the local lobby world under our menu
         com.hhfps.client.lobby.LobbyWorld.tick(mc)
+        // 存档版本不符时 vanilla 会先弹「备份/继续」确认框，把玩家卡在大厅外：自动选「备份并继续」
+        autoConfirmWorldBackup(mc)
         // the match-lobby popup must not survive the teleport into the practice range
         if (mc.level?.dimension()?.location()?.toString() == "hhfps:range" &&
             mc.screen is com.hhfps.client.screen.MatchMenuScreen
@@ -526,4 +528,21 @@ object HhfpsClient {
             }
         }
     }
+
+    /**
+     * 打开本地大厅时，如果存档的 DataVersion 与当前版本不一致，vanilla 会先弹
+     * [net.minecraft.client.gui.screens.BackupConfirmScreen]。这个框对玩家毫无意义（大厅是预设场景），
+     * 却会把「加载世界」变成必须手点一次的阻塞步骤，所以这里直接走「备份后继续」。
+     */
+    private fun autoConfirmWorldBackup(mc: net.minecraft.client.Minecraft) {
+        val screen = mc.screen as? net.minecraft.client.gui.screens.BackupConfirmScreen ?: return
+        runCatching {
+            val field = net.minecraft.client.gui.screens.BackupConfirmScreen::class.java.getDeclaredField("onProceed")
+            field.isAccessible = true
+            val listener = field.get(screen) as net.minecraft.client.gui.screens.BackupConfirmScreen.Listener
+            com.hhfps.HhfpsMod.LOGGER.info("lobby world: auto-confirming the world backup prompt")
+            listener.proceed(true, false)
+        }.onFailure { com.hhfps.HhfpsMod.LOGGER.warn("lobby world: could not confirm the backup prompt: {}", it.toString()) }
+    }
+
 }

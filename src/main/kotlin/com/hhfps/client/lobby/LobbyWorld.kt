@@ -267,7 +267,15 @@ object LobbyWorld {
         try {
             val flows = mc.createWorldOpenFlows()
             val saveDir = mc.gameDirectory.toPath().resolve("saves").resolve(LEVEL_ID)
-            if (Files.isDirectory(saveDir)) {
+            // A half-written save (level.dat missing) makes vanilla show the "recover world data" screen
+            // instead of loading; the preset hall is regenerable, so drop such a save and build it again.
+            val healthy = Files.isDirectory(saveDir) && Files.exists(saveDir.resolve("level.dat"))
+            if (Files.isDirectory(saveDir) && !healthy) {
+                HhfpsMod.LOGGER.warn("lobby world: incomplete save (no level.dat), recreating it")
+                runCatching { deleteRecursively(saveDir) }
+                    .onFailure { HhfpsMod.LOGGER.warn("lobby world: could not reset save: {}", it.toString()) }
+            }
+            if (healthy) {
                 // The main hall is kept between sessions: whatever the player built there has to survive.
                 // (It used to be wiped every launch to keep the preset scene pristine.)
                 HhfpsMod.LOGGER.info("lobby world: opening the saved main hall (kept between sessions)")
