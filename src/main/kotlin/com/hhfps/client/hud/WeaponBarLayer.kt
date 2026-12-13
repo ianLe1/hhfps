@@ -60,6 +60,9 @@ object WeaponBarLayer {
             g.drawString(mc.font, String.format("外骨骼 %d%%", (ratio * 100).toInt()), bx + 4, by + 3, 0xFFE8EAED.toInt(), false)
         }
 
+        // 特殊装备：右下角一块小面板（图标 + 名称 + 效果），挂在电量条/武器栏上方
+        specialEquipped(player)?.let { id -> drawSpecialBadge(g, mc, id, w, if (battery >= 0) y0 - 28 else y0 - 6) }
+
         for (i in 0 until 4) {
             val y = y0 + i * (rowH + gap)
             val stack = player.inventory.getItem(i)
@@ -116,4 +119,56 @@ object WeaponBarLayer {
     private object UiKitColor {
         const val ORANGE = 0xFFFF7A1A.toInt()
     }
+    /** 右下角的特殊装备面板：图标在右，名称 + 效果文字在左，最多两行。 */
+    private fun drawSpecialBadge(g: GuiGraphics, mc: Minecraft, specialId: String, screenW: Int, bottom: Int) {
+        val info = com.hhfps.core.SpecialEquipment.byId(specialId) ?: return
+        val panelW = 176
+        val panelH = 36
+        val x = screenW - panelW - 8
+        val y = bottom - panelH
+        if (y < 4) return
+        g.fill(x, y, x + panelW, y + panelH, 0x66101419.toInt())
+        g.fill(x, y, x + 2, y + panelH, 0xCCFF7A1A.toInt())
+        val icon = specialStack(mc, specialId)
+        if (icon != null) g.renderItem(icon, x + panelW - 22, y + panelH / 2 - 8)
+        g.drawString(mc.font, info.displayName, x + 6, y + 4, 0xFFFFB070.toInt(), false)
+        // 效果说明：按面板可用宽度折成两行，超出用省略号收尾
+        val maxWidth = panelW - (if (icon != null) 36 else 12)
+        val lines = wrap(mc, info.description, maxWidth, 2)
+        lines.forEachIndexed { i, line ->
+            g.drawString(mc.font, line, x + 6, y + 4 + 10 * (i + 1), 0xFFC9D0D8.toInt(), false)
+        }
+    }
+
+    private fun wrap(mc: Minecraft, text: String, width: Int, maxLines: Int): List<String> {
+        val out = ArrayList<String>()
+        val line = StringBuilder()
+        for (ch in text) {
+            if (mc.font.width(line.toString() + ch) > width) {
+                out += line.toString()
+                line.setLength(0)
+                if (out.size == maxLines) {
+                    // 最后一行放省略号
+                    var last = out[maxLines - 1]
+                    while (last.isNotEmpty() && mc.font.width(last + "…") > width) last = last.dropLast(1)
+                    out[maxLines - 1] = last + "…"
+                    return out
+                }
+            }
+            line.append(ch)
+        }
+        if (line.isNotEmpty()) out += line.toString()
+        return out
+    }
+
+    private fun specialStack(mc: Minecraft, specialId: String): net.minecraft.world.item.ItemStack? {
+        val player = mc.player ?: return null
+        for (stack in player.inventory.items) {
+            if (stack.isEmpty) continue
+            val id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.item).toString()
+            if (id == specialId) return stack
+        }
+        return null
+    }
+
 }
