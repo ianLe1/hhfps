@@ -560,8 +560,11 @@ object HhfpsClient {
             dodgeProbeTicks--
             val d = player.deltaMovement
             com.hhfps.HhfpsMod.LOGGER.info(
-                "dodge probe[{}]: pos=({},{},{}) delta=({},{},{}) horizSpeed={} onGround={} sprinting={}",
+                "dodge probe[{}]: dodgeDoing={} dodgeTick={} can={} all={} forward={}/{} stamina={} moveSpeed={} pos=({},{},{}) delta=({},{},{}) horizSpeed={} onGround={} sprinting={}",
                 dodgeProbeTicks,
+                dodgeState(player)[0], dodgeState(player)[1],
+                dodgeState(player)[2], dodgeState(player)[3], dodgeState(player)[4], dodgeState(player)[5], dodgeState(player)[6],
+                String.format("%.4f", player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)),
                 String.format("%.3f", player.x), String.format("%.3f", player.y), String.format("%.3f", player.z),
                 String.format("%.4f", d.x), String.format("%.4f", d.y), String.format("%.4f", d.z),
                 String.format("%.4f", kotlin.math.sqrt(d.x * d.x + d.z * d.z)),
@@ -584,6 +587,52 @@ object HhfpsClient {
             )
         }
         dodgeKeyWasDown = down
+    }
+
+    /**
+     * ParCool's dodge state through reflection: `[isDoing, doingTick]`. Reading it is the only way to
+     * tell "the action never started" (blocked) apart from "it started but its velocity is discarded".
+     */
+    private fun dodgeState(player: net.minecraft.world.entity.player.Player): Array<Any> {
+        return runCatching {
+            val park = Class.forName("com.alrex.parcool.common.Parkourability")
+                .getMethod("get", net.minecraft.world.entity.player.Player::class.java)
+                .invoke(null, player) ?: return arrayOf("n/a", -1, false, false, false, false, "n/a")
+            val field = park.javaClass.getDeclaredField("actions").apply { isAccessible = true }
+            val dodge = (field.get(park) as Iterable<*>).filterNotNull()
+                .firstOrNull { it.javaClass.simpleName == "Dodge" } ?: return arrayOf("missing", -1, false, false, false, false, "n/a")
+            val entry = Class.forName("com.alrex.parcool.api.action.Action")
+                .getDeclaredField("entry").apply { isAccessible = true }.get(dodge)
+            val entryClass = Class.forName("com.alrex.parcool.api.action.ActionEntry")
+            val can = runCatching {
+                val enabled = park.javaClass.getDeclaredField("enabledActionStates").apply { isAccessible = true }.get(park)
+                enabled!!.javaClass.getMethod("can", entryClass).invoke(enabled, entry) as Boolean
+            }.getOrDefault(false)
+            val all = runCatching {
+                val caps = park.javaClass.getDeclaredField("capabilities").apply { isAccessible = true }.get(park)
+                caps!!.javaClass.getMethod("can", entryClass).invoke(caps, entry) as Boolean
+            }.getOrDefault(false)
+            val forward = runCatching {
+                val binds = Class.forName("com.alrex.parcool.client.input.ParCoolKeyBinds")
+                val logical = Class.forName("com.alrex.parcool.client.input.LogicalMovement")
+                val fwd = logical.getField("FORWARD").get(null)
+                val state = binds.getMethod("getMovementInput", logical).invoke(null, fwd)
+                state!!.javaClass.getMethod("isDown").invoke(state) as Boolean
+            }.getOrDefault(false)
+            val vanillaForward = net.minecraft.client.Minecraft.getInstance().options.keyUp.isDown
+            val stamina = runCatching {
+                val iface = Class.forName("com.alrex.parcool.api.stamina.IReadableStamina")
+                val st = iface.getMethod("get", net.minecraft.world.entity.player.Player::class.java).invoke(null, player)
+                val value = st!!.javaClass.getMethod("value").invoke(st) as Double
+                val exhausted = st.javaClass.getMethod("isExhausted").invoke(st) as Boolean
+                "${String.format("%.0f", value)}${if (exhausted) "/EXH" else ""}"
+            }.getOrDefault("n/a")
+            arrayOf<Any>(
+                dodge.javaClass.getMethod("isDoing").invoke(dodge) as Boolean,
+                dodge.javaClass.getMethod("getDoingTick").invoke(dodge) as Int,
+                can, all, forward, vanillaForward, stamina,
+            )
+        }.getOrElse { arrayOf("err:${it.javaClass.simpleName}", -1, false, false, false, false, "n/a") }
     }
 
 }
