@@ -425,6 +425,8 @@ object HhfpsClient {
         NeoForge.EVENT_BUS.addListener<ClientTickEvent.Post> {
             MatchMenuKey.onClientTick()
             onClientTick()
+            // 外骨骼有电时不消耗体力：ParCool 的体力是客户端本地模拟的，必须在这里补
+            runCatching { com.hhfps.client.equipment.ExoskeletonStaminaPaid.tick(net.minecraft.client.Minecraft.getInstance()) }
         }
         // Any disconnect drops in-match HUD state (it is only valid while connected to the match).
         // 静步鞋：Presence Footsteps 自己合成脚步声（不经过 Entity#playStepSound），只能在播放阶段拦
