@@ -159,6 +159,9 @@ object SpecialEquipmentService {
     /** Players we already warned about (ParCool stamina API unavailable) — one line each, not a spam loop. */
     private val parkourRefundWarned = HashSet<java.util.UUID>()
 
+    /** Players whose first battery-paid stamina refund has already been logged. */
+    private val refundAnnounced = HashSet<java.util.UUID>()
+
 
     /**
      * 外骨骼：有电时跑酷体力由电量支付。
@@ -184,6 +187,9 @@ object SpecialEquipmentService {
         val whole = frac.toInt()
         if (whole > 0) {
             frac -= whole
+            if (refundAnnounced.add(player.uuid)) {
+                HhfpsMod.LOGGER.info("exoskeleton: {} parkour stamina is paid by the battery", player.gameProfile.name)
+            }
             batteryCache[player.uuid] = (battery - whole).coerceAtLeast(0)
             player.persistentData.putInt(BATTERY_KEY, batteryCache[player.uuid]!!)
         }
@@ -209,6 +215,7 @@ object SpecialEquipmentService {
         batteryCache.remove(player.uuid)
         batteryFraction.remove(player.uuid)
         parkourRefundWarned.remove(player.uuid)
+        refundAnnounced.remove(player.uuid)
         reportedBattery.remove(player.uuid)
     }
 

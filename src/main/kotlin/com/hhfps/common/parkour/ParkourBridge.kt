@@ -73,6 +73,12 @@ object ParkourBridge {
                     exhausted = impl.methods.firstOrNull { it.name == "isExhausted" && it.parameterCount == 0 },
                 )
             }.getOrNull()
+            // ParCool 的内部实现类可能是包私有的，用反射调用前先开个口子
+            built?.let { safe ->
+                listOfNotNull(safe.value, safe.setValue, safe.setDirty, safe.exhausted).forEach {
+                    runCatching { it.isAccessible = true }
+                }
+            }
             api = built
             return built
         }
